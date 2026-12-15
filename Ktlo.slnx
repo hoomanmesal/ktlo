@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Ktlo.Engine/Ktlo.Engine.csproj" />
+    <Project Path="src/Ktlo.Sim/Ktlo.Sim.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Ktlo.Engine.Tests/Ktlo.Engine.Tests.csproj" />
+  </Folder>
+</Solution>
