@@ -13,3 +13,9 @@ public abstract record GameEvent
 
 /// <summary>The shift is over, won at 06:00 or lost when the budget ran out.</summary>
 public sealed record ShiftEnded(GameStatus Outcome) : GameEvent;
+
+/// <summary>A scheduled fault became active. Truth only; players see its symptoms.</summary>
+public sealed record FaultStarted(string FaultId) : GameEvent;
+
+/// <summary>A fault stopped being active. Truth only.</summary>
+public sealed record FaultEnded(string FaultId) : GameEvent;
