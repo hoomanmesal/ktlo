@@ -18,6 +18,16 @@ public sealed record Tuning
     public int SlowThresholdMs { get; init; } = 1000;
     public int BudgetPermille { get; init; } = 5;
     public int HashEveryTicks { get; init; } = 200;
+    public int DbPoolSize { get; init; } = 50;
+    public int ConnsPerInstance { get; init; } = 12;
+    /// <summary>Share of served requests that write; these fail while the database is read-only.</summary>
+    public int WritePercent { get; init; } = 30;
+    public int DiskCapacityUnits { get; init; } = 100000;
+    public int DiskStartUsedUnits { get; init; } = 60000;
+    public int DiskBaseUnits { get; init; } = 50000;
+    public int LogMilliUnitsPerRequest { get; init; } = 14;
+    /// <summary>The database leaves read-only once the disk is back at or below this percent.</summary>
+    public int DiskReadOnlyClearPercent { get; init; } = 95;
 
     /// <summary>Feeds every property, in declaration order, into a <see cref="StateHasher"/>.</summary>
     public ulong Hash()
@@ -36,6 +46,14 @@ public sealed record Tuning
         h.Add(SlowThresholdMs);
         h.Add(BudgetPermille);
         h.Add(HashEveryTicks);
+        h.Add(DbPoolSize);
+        h.Add(ConnsPerInstance);
+        h.Add(WritePercent);
+        h.Add(DiskCapacityUnits);
+        h.Add(DiskStartUsedUnits);
+        h.Add(DiskBaseUnits);
+        h.Add(LogMilliUnitsPerRequest);
+        h.Add(DiskReadOnlyClearPercent);
         return h.Value;
     }
 }

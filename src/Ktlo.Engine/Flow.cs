@@ -1,6 +1,6 @@
 namespace Ktlo.Engine;
 
-/// <summary>The per-tick flow model: traffic into the api, and the budget it burns.</summary>
+/// <summary>The per-tick flow model: traffic into the api and db, logs onto the disk, and the budget it burns.</summary>
 internal static class Flow
 {
     public static int Hour(int tick, Tuning t) => Math.Min(5, tick / t.TicksPerGameMinute / 60);
@@ -26,7 +26,7 @@ internal static class Flow
         int admitted = Math.Min(w.ApiQueue, capacity); w.ApiQueue -= admitted;
         int overflow = Math.Max(0, w.ApiQueue - capacity * t.ApiTimeoutTicks); w.ApiQueue -= overflow;
         int failed = overflow;
-        int ok = admitted;
+        int ok = DbAndDiskStep(w, t, admitted, ref failed);
         int latencyMs = t.BaseLatencyMs + (capacity == 0 ? t.ApiTimeoutTicks * 100 : w.ApiQueue * 100 / capacity);
         int bad = failed + (latencyMs > t.SlowThresholdMs ? ok : 0);
         w.Total += arrivals; w.TotalBad += bad; w.BudgetLeft -= bad;
@@ -35,4 +35,32 @@ internal static class Flow
         w.ApiFailed = failed;
         w.ApiLatencyMs = latencyMs;
     }
+
+    /// <summary>
+    /// Admitted requests need a db connection; those without one fail. Writes fail while the db is read-only.
+    /// Every request logs to disk; a full disk turns the db read-only from the next tick. Returns the requests served.
+    /// </summary>
+    private static int DbAndDiskStep(World w, Tuning t, int admitted, ref int failed)
+    {
+        const int heldConns = 0;
+        const int logGrowthPercent = 100;
+        int connDemand = w.ApiInstancesUp * t.ConnsPerInstance;
+        int connAvail = Math.Max(0, t.DbPoolSize - heldConns);
+        int connsGranted = Math.Min(connDemand, connAvail);
+        w.DbConnsInUse = Math.Min(t.DbPoolSize, connsGranted + heldConns);
+        int dbOk = connDemand == 0 ? 0 : admitted * connsGranted / connDemand;
+        failed += admitted - dbOk;
+        int writeFail = w.DbReadOnly ? dbOk * t.WritePercent / 100 : 0;
+        failed += writeFail;
+        int ok = dbOk - writeFail;
+
+        long capacityMilli = (long)t.DiskCapacityUnits * 1000;
+        w.DiskMilli += (long)(ok + failed) * t.LogMilliUnitsPerRequest * logGrowthPercent / 100;
+        w.DiskMilli = Math.Min(w.DiskMilli, capacityMilli);
+        if (w.DiskMilli >= capacityMilli) w.DbReadOnly = true;
+        if (w.DbReadOnly && w.DiskMilli <= (long)t.DiskCapacityUnits * 10 * t.DiskReadOnlyClearPercent) w.DbReadOnly = false;
+        return ok;
+    }
+
+    public static int DiskUsedPercent(World w, Tuning t) => (int)(w.DiskMilli / ((long)t.DiskCapacityUnits * 10));
 }

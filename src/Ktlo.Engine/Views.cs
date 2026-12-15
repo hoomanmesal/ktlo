@@ -10,8 +10,6 @@ public sealed record TrafficView(int RequestsPerTick);
 
 public sealed record AlertView(AlertKind Kind, District District, int Value, int SinceTick);
 
-/// <summary>The database part of the view. Its fields arrive with the database model.</summary>
-public sealed record DbView;
+public sealed record DbView(int PoolSize, int ConnsInUse, bool ReadOnly);
 
-/// <summary>The disk part of the view. Its fields arrive with the disk model.</summary>
-public sealed record DiskView;
+public sealed record DiskView(int UsedPercent);
