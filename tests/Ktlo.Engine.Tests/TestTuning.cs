@@ -17,5 +17,13 @@ static class TestTuning
         SlowThresholdMs = 1000,
         BudgetPermille = 5,
         HashEveryTicks = 200,
+        DbPoolSize = 50,
+        ConnsPerInstance = 12,
+        WritePercent = 30,
+        DiskCapacityUnits = 100000,
+        DiskStartUsedUnits = 60000,
+        DiskBaseUnits = 50000,
+        LogMilliUnitsPerRequest = 14,
+        DiskReadOnlyClearPercent = 95,
     };
 }

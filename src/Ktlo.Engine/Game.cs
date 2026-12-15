@@ -15,6 +15,7 @@ public sealed class Game
         _w.ApiInstancesTotal = _t.ApiInstancesStart;
         _w.ApiLatencyMs = _t.BaseLatencyMs;
         _w.BudgetLeft = Flow.StartingBudget(_t);
+        _w.DiskMilli = (long)_t.DiskStartUsedUnits * 1000;
     }
 
     public static Game Start(GameConfig config)
@@ -48,7 +49,9 @@ public sealed class Game
         int uptime = _w.Total == 0 ? 10000 : (int)((_w.Total - _w.TotalBad) * 10000 / _w.Total);
         int errorPermille = _w.Arrivals == 0 ? 0 : _w.ApiFailed * 1000 / _w.Arrivals;
         var api = new ApiView(_w.ApiInstancesUp, _w.ApiInstancesTotal, _w.ApiQueue, _w.ApiLatencyMs, errorPermille, _w.ApiLogLevel);
-        return new SeatView(_w.Tick, Clock(), _w.Status, uptime, _w.BudgetLeft, [], api, null, null, new TrafficView(_w.Arrivals));
+        var db = new DbView(_t.DbPoolSize, _w.DbConnsInUse, _w.DbReadOnly);
+        var disk = new DiskView(Flow.DiskUsedPercent(_w, _t));
+        return new SeatView(_w.Tick, Clock(), _w.Status, uptime, _w.BudgetLeft, [], api, db, disk, new TrafficView(_w.Arrivals));
     }
 
     private string Clock()
