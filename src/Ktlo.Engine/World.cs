@@ -6,6 +6,15 @@ internal sealed class World
     public int Tick;
     public GameStatus Status = GameStatus.Running;
     public long NextEventId = 1;
+    public required Rng Rng;
+
+    // Faults active now, with the tick each started, and the modifier totals the flow step reads.
+    public readonly List<(FaultDefinition Def, int StartTick)> ActiveFaults = [];
+    public int TrafficPercent = 100;
+    public int LogGrowthPercent = 100;
+    public int BlockedCounter;
+    public int HeldConns;
+    public int? DbBlockerPid;
 
     // Traffic and api, as of the last tick.
     public int Arrivals;

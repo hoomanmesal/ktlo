@@ -19,8 +19,7 @@ internal static class Flow
 
     public static void ApiStep(World w, Tuning t)
     {
-        const int trafficPercent = 100;
-        int arrivals = Arrivals(w.Tick, t, trafficPercent);
+        int arrivals = Arrivals(w.Tick, t, w.TrafficPercent);
         w.ApiQueue += arrivals;
         int capacity = w.ApiInstancesUp * t.ApiCapacityPerInstance;
         int admitted = Math.Min(w.ApiQueue, capacity); w.ApiQueue -= admitted;
@@ -42,8 +41,7 @@ internal static class Flow
     /// </summary>
     private static int DbAndDiskStep(World w, Tuning t, int admitted, ref int failed)
     {
-        const int heldConns = 0;
-        const int logGrowthPercent = 100;
+        int heldConns = w.HeldConns;
         int connDemand = w.ApiInstancesUp * t.ConnsPerInstance;
         int connAvail = Math.Max(0, t.DbPoolSize - heldConns);
         int connsGranted = Math.Min(connDemand, connAvail);
@@ -55,7 +53,7 @@ internal static class Flow
         int ok = dbOk - writeFail;
 
         long capacityMilli = (long)t.DiskCapacityUnits * 1000;
-        w.DiskMilli += (long)(ok + failed) * t.LogMilliUnitsPerRequest * logGrowthPercent / 100;
+        w.DiskMilli += (long)(ok + failed) * t.LogMilliUnitsPerRequest * w.LogGrowthPercent / 100;
         w.DiskMilli = Math.Min(w.DiskMilli, capacityMilli);
         if (w.DiskMilli >= capacityMilli) w.DbReadOnly = true;
         if (w.DbReadOnly && w.DiskMilli <= (long)t.DiskCapacityUnits * 10 * t.DiskReadOnlyClearPercent) w.DbReadOnly = false;

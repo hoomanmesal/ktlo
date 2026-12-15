@@ -1,7 +1,96 @@
 namespace Ktlo.Engine;
 
-/// <summary>The faults a shift schedules. Only the empty scenario exists so far.</summary>
-public sealed record Scenario
+/// <summary>A fault as data: which modifier it sets, by how much, for how long, and which command ends it.</summary>
+public sealed record FaultDefinition(string Id, District District, Modifier Modifier, int Value, int? DurationTicks, IntentKind? EndedBy);
+
+/// <summary>A fault from <see cref="Tuning.Faults"/> that starts at the beginning of <see cref="StartTick"/>.</summary>
+public sealed record ScheduledFault(string FaultId, int StartTick);
+
+/// <summary>The faults a shift schedules, either fixed or generated from a seed.</summary>
+public sealed record Scenario(IReadOnlyList<ScheduledFault> Faults)
 {
-    public static Scenario None { get; } = new();
+    public static Scenario None { get; } = new([]);
+
+    public static Scenario Fixed(params ScheduledFault[] faults) => new([.. faults]);
+
+    /// <summary>
+    /// <c>3 + seatCount</c> faults, one per equal window between 00:10 and 20 game minutes before the end.
+    /// Each window picks a tick, then a definition, from one <see cref="Rng"/> seeded with <paramref name="seed"/>.
+    /// </summary>
+    public static Scenario Generate(ulong seed, Tuning tuning, int seatCount)
+    {
+        var rng = new Rng(seed);
+        int count = 3 + seatCount;
+        int from = 10 * tuning.TicksPerGameMinute;
+        int to = tuning.ShiftGameMinutes * tuning.TicksPerGameMinute - 20 * tuning.TicksPerGameMinute;
+        int window = (to - from) / count;
+        var faults = new List<ScheduledFault>(count);
+        for (int i = 0; i < count; i++)
+        {
+            int tick = from + i * window + rng.NextInt(window);
+            var def = tuning.Faults[rng.NextInt(tuning.Faults.Count)];
+            faults.Add(new ScheduledFault(def.Id, tick));
+        }
+        return new Scenario(faults);
+    }
+
+    public bool Equals(Scenario? other) => other is not null && Faults.SequenceEqual(other.Faults);
+
+    public override int GetHashCode()
+    {
+        var h = new HashCode();
+        foreach (var f in Faults) h.Add(f);
+        return h.ToHashCode();
+    }
+}
+
+/// <summary>Starts and ends scheduled faults, and turns the active ones into modifier totals. Never looks at a fault's id.</summary>
+internal static class FaultStep
+{
+    public static void Run(World w, Tuning t, Scenario scenario, List<GameEvent> events)
+    {
+        for (int i = w.ActiveFaults.Count - 1; i >= 0; i--)
+        {
+            var (def, start) = w.ActiveFaults[i];
+            if (def.DurationTicks is int d && w.Tick == start + d)
+            {
+                w.ActiveFaults.RemoveAt(i);
+                if (def.Modifier == Modifier.DbBlockedConnsPer100Ticks) { w.HeldConns = 0; w.BlockedCounter = 0; w.DbBlockerPid = null; }
+                events.Add(new FaultEnded(def.Id) { Id = w.NextEventId++, Tick = w.Tick, Visibility = Visibility.Truth, District = def.District });
+            }
+        }
+
+        foreach (var s in scenario.Faults)
+        {
+            if (s.StartTick != w.Tick || IsActive(w, s.FaultId)) continue;
+            var def = t.Fault(s.FaultId);
+            w.ActiveFaults.Add((def, w.Tick));
+            if (def.Modifier == Modifier.LogGrowthPercent) w.ApiLogLevel = LogLevel.Debug;
+            if (def.Modifier == Modifier.DbBlockedConnsPer100Ticks) w.DbBlockerPid = 1000 + w.Rng.NextInt(9000);
+            events.Add(new FaultStarted(def.Id) { Id = w.NextEventId++, Tick = w.Tick, Visibility = Visibility.Truth, District = def.District });
+        }
+
+        // Percent modifiers replace 100; the largest active value wins.
+        int? traffic = null, logGrowth = null;
+        foreach (var (def, _) in w.ActiveFaults)
+        {
+            switch (def.Modifier)
+            {
+                case Modifier.TrafficPercent: traffic = Math.Max(traffic ?? def.Value, def.Value); break;
+                case Modifier.LogGrowthPercent: logGrowth = Math.Max(logGrowth ?? def.Value, def.Value); break;
+                case Modifier.DbBlockedConnsPer100Ticks:
+                    w.BlockedCounter += def.Value;
+                    while (w.BlockedCounter >= 100) { w.BlockedCounter -= 100; w.HeldConns = Math.Min(t.DbPoolSize, w.HeldConns + 1); }
+                    break;
+            }
+        }
+        w.TrafficPercent = traffic ?? 100;
+        w.LogGrowthPercent = logGrowth ?? 100;
+    }
+
+    private static bool IsActive(World w, string id)
+    {
+        foreach (var (def, _) in w.ActiveFaults) if (def.Id == id) return true;
+        return false;
+    }
 }

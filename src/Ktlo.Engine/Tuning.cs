@@ -28,6 +28,19 @@ public sealed record Tuning
     public int LogMilliUnitsPerRequest { get; init; } = 14;
     /// <summary>The database leaves read-only once the disk is back at or below this percent.</summary>
     public int DiskReadOnlyClearPercent { get; init; } = 95;
+    public IReadOnlyList<FaultDefinition> Faults { get; init; } =
+    [
+        new("traffic-spike", District.Network, Modifier.TrafficPercent, 250, 600, null),
+        new("disk-filling", District.App, Modifier.LogGrowthPercent, 2000, null, IntentKind.SetLogLevel),
+        new("slow-database", District.Data, Modifier.DbBlockedConnsPer100Ticks, 25, null, IntentKind.DbTerminate),
+    ];
+
+    /// <summary>The definition with this id; throws <see cref="ArgumentException"/> when there is none.</summary>
+    public FaultDefinition Fault(string id)
+    {
+        foreach (var f in Faults) if (f.Id == id) return f;
+        throw new ArgumentException($"Unknown fault id '{id}'.", nameof(id));
+    }
 
     /// <summary>Feeds every property, in declaration order, into a <see cref="StateHasher"/>.</summary>
     public ulong Hash()
@@ -54,6 +67,18 @@ public sealed record Tuning
         h.Add(DiskBaseUnits);
         h.Add(LogMilliUnitsPerRequest);
         h.Add(DiskReadOnlyClearPercent);
+        h.Add(Faults.Count);
+        foreach (var f in Faults)
+        {
+            h.Add(f.Id);
+            h.Add((int)f.District);
+            h.Add((int)f.Modifier);
+            h.Add(f.Value);
+            h.Add(f.DurationTicks.HasValue);
+            h.Add(f.DurationTicks ?? 0);
+            h.Add(f.EndedBy.HasValue);
+            h.Add((int)(f.EndedBy ?? 0));
+        }
         return h.Value;
     }
 }

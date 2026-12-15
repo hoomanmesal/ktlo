@@ -25,5 +25,11 @@ static class TestTuning
         DiskBaseUnits = 50000,
         LogMilliUnitsPerRequest = 14,
         DiskReadOnlyClearPercent = 95,
+        Faults =
+        [
+            new("traffic-spike", District.Network, Modifier.TrafficPercent, 250, 600, null),
+            new("disk-filling", District.App, Modifier.LogGrowthPercent, 2000, null, IntentKind.SetLogLevel),
+            new("slow-database", District.Data, Modifier.DbBlockedConnsPer100Ticks, 25, null, IntentKind.DbTerminate),
+        ],
     };
 }
