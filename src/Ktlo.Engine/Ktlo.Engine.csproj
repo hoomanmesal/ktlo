@@ -4,4 +4,8 @@
     <IsTrimmable>true</IsTrimmable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ktlo.Engine.Tests" />
+  </ItemGroup>
+
 </Project>
