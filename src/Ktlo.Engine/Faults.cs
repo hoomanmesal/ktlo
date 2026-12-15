@@ -36,15 +36,24 @@ public sealed record Scenario(IReadOnlyList<ScheduledFault> Faults)
 
     public bool Equals(Scenario? other) => other is not null && Faults.SequenceEqual(other.Faults);
 
+    /// <summary>Integer-only hash, the same in every process.</summary>
     public override int GetHashCode()
     {
-        var h = new HashCode();
-        foreach (var f in Faults) h.Add(f);
-        return h.ToHashCode();
+        unchecked
+        {
+            int h = 17;
+            foreach (var f in Faults)
+            {
+                int s = 17;
+                foreach (char c in f.FaultId) s = s * 31 + c;
+                h = (h * 31 + s) * 31 + f.StartTick;
+            }
+            return h;
+        }
     }
 }
 
-/// <summary>Starts and ends scheduled faults, and turns the active ones into modifier totals. Never looks at a fault's id.</summary>
+/// <summary>Starts and ends scheduled faults, and turns the active ones into modifier totals. Behaviour comes only from a fault's modifier and value; its id is used only to skip a start while the same fault is already active.</summary>
 internal static class FaultStep
 {
     public static void Run(World w, Tuning t, Scenario scenario, List<GameEvent> events)

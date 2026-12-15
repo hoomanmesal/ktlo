@@ -36,6 +36,9 @@ public class FaultTests
         Assert.All(a.Faults, f => Assert.InRange(f.StartTick, 200, 6800));
     }
 
+    [Fact] public void Scenario_hash_is_the_same_in_every_process() =>
+        Assert.Equal(35682, Scenario.Fixed(new ScheduledFault("a", 1)).GetHashCode());
+
     [Fact] public void An_unknown_fault_id_is_refused_at_start() =>
         Assert.Throws<ArgumentException>(() => With(new ScheduledFault("nope", 1)));
 }
