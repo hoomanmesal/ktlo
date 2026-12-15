@@ -1,0 +1,26 @@
+namespace Ktlo.Engine;
+
+/// <summary>The mutable state of one shift.</summary>
+internal sealed class World
+{
+    public int Tick;
+    public GameStatus Status = GameStatus.Running;
+    public long NextEventId = 1;
+
+    // Traffic and api, as of the last tick.
+    public int Arrivals;
+    public int ApiInstancesUp;
+    public int ApiInstancesTotal;
+    public int ApiQueue;
+    public int ApiLatencyMs;
+    public int ApiFailed;
+    public LogLevel ApiLogLevel = LogLevel.Info;
+
+    // Error budget.
+    public long Total;
+    public long TotalBad;
+    public long BudgetLeft;
+
+    // Commands submitted since the last tick, in submission order.
+    public readonly List<(int Seat, string Text)> Pending = [];
+}

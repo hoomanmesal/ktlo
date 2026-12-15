@@ -1,0 +1,68 @@
+namespace Ktlo.Engine;
+
+public sealed record GameConfig(ulong Seed, IReadOnlyList<Role> Seats, Tuning Tuning, Scenario Scenario);
+
+/// <summary>One shift. Advances one tick per <see cref="Step"/>; has no I/O and no clock of its own.</summary>
+public sealed class Game
+{
+    private readonly Tuning _t;
+    private readonly World _w = new();
+
+    private Game(GameConfig config)
+    {
+        _t = config.Tuning;
+        _w.ApiInstancesUp = _t.ApiInstancesStart;
+        _w.ApiInstancesTotal = _t.ApiInstancesStart;
+        _w.ApiLatencyMs = _t.BaseLatencyMs;
+        _w.BudgetLeft = Flow.StartingBudget(_t);
+    }
+
+    public static Game Start(GameConfig config)
+    {
+        if (config.Seats.Count == 0) throw new ArgumentException("A game needs at least one seat.", nameof(config));
+        return new Game(config);
+    }
+
+    public int Tick => _w.Tick;
+    public GameStatus Status => _w.Status;
+
+    /// <summary>Stores a command; it is applied at the start of the next <see cref="Step"/>.</summary>
+    public void Submit(int seat, string commandText) => _w.Pending.Add((seat, commandText));
+
+    /// <summary>Advances one tick and returns every event, Truth included. Does nothing once the shift has ended.</summary>
+    public IReadOnlyList<GameEvent> Step()
+    {
+        if (_w.Status != GameStatus.Running) return [];
+        var events = new List<GameEvent>();
+        _w.Tick++;
+
+        Flow.ApiStep(_w, _t);
+
+        if (_w.BudgetLeft <= 0) EndShift(GameStatus.Lost, events);
+        else if (_w.Tick == _t.ShiftGameMinutes * _t.TicksPerGameMinute) EndShift(GameStatus.Won, events);
+        return events;
+    }
+
+    public SeatView View(int seat)
+    {
+        int uptime = _w.Total == 0 ? 10000 : (int)((_w.Total - _w.TotalBad) * 10000 / _w.Total);
+        int errorPermille = _w.Arrivals == 0 ? 0 : _w.ApiFailed * 1000 / _w.Arrivals;
+        var api = new ApiView(_w.ApiInstancesUp, _w.ApiInstancesTotal, _w.ApiQueue, _w.ApiLatencyMs, errorPermille, _w.ApiLogLevel);
+        return new SeatView(_w.Tick, Clock(), _w.Status, uptime, _w.BudgetLeft, [], api, null, null, new TrafficView(_w.Arrivals));
+    }
+
+    private string Clock()
+    {
+        int gameMinute = _w.Tick / _t.TicksPerGameMinute;
+        return $"{gameMinute / 60:D2}:{gameMinute % 60:D2}";
+    }
+
+    private void EndShift(GameStatus outcome, List<GameEvent> events)
+    {
+        _w.Status = outcome;
+        events.Add(new ShiftEnded(outcome)
+        {
+            Id = _w.NextEventId++, Tick = _w.Tick, Visibility = Visibility.Everyone, District = District.Overview,
+        });
+    }
+}
