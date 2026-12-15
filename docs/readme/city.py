@@ -5,7 +5,8 @@ Run `python3 docs/readme/city.py` to rewrite docs/readme/city.svg.
 Everything is CSS animation inside the SVG (no script, fonts or links), so
 GitHub plays it in an <img>. One loop is 30 s: the clock runs 00:00 -> 06:00
 while the sky lightens, request dots flow traffic -> api -> db -> disk, and
-around 03:00 the db district flickers, goes dim and comes back on.
+around 03:00 the db district flickers, goes dim (requests queue at its door)
+and comes back on. The sky, uptime and clock return to night over the last 1.5 s.
 With reduced motion every animation is paused, which leaves a still frame.
 """
 
@@ -49,7 +50,7 @@ add = out.append
 # ---------------------------------------------------------------- styles
 css = [
     f"text{{font-family:{MONO};}}",
-    ".lbl{font-size:13px;fill:#7fbfb4;letter-spacing:.04em}",
+    ".lbl{font-size:18px;fill:#9fd8cc;letter-spacing:.04em}",
     # request dots ride their lane's path
     *[f".l{i}{{offset-path:path('{lane_path(y)}');offset-rotate:0deg}}"
       for i, y in enumerate(LANES)],
@@ -58,14 +59,14 @@ css = [
     "96%{opacity:1}100%{offset-distance:100%;opacity:0}}",
     # sky: dawn wash, stars out, sun up
     f".dawn{{animation:dawn {LOOP}s linear infinite}}",
-    "@keyframes dawn{0%,8%{opacity:0}80%,92%{opacity:1}100%{opacity:0}}",
+    "@keyframes dawn{0%,8%{opacity:0}80%,95%{opacity:1}100%{opacity:0}}",
     f".stars{{animation:stars {LOOP}s linear infinite}}",
-    "@keyframes stars{0%,10%{opacity:1}75%,94%{opacity:0}100%{opacity:1}}",
+    "@keyframes stars{0%,10%{opacity:1}75%,95%{opacity:0}100%{opacity:1}}",
     f".sun{{animation:sun {LOOP}s ease-in-out infinite}}",
     "@keyframes sun{0%,55%{transform:translateY(40px);opacity:0}"
-    "85%,92%{transform:translateY(0);opacity:1}100%{transform:translateY(40px);opacity:0}}",
+    "85%,95%{transform:translateY(0);opacity:1}100%{transform:translateY(40px);opacity:0}}",
     f".tint{{animation:tint {LOOP}s linear infinite}}",
-    "@keyframes tint{0%,8%{opacity:0}85%,92%{opacity:.1}100%{opacity:0}}",
+    "@keyframes tint{0%,8%{opacity:0}85%,95%{opacity:.1}100%{opacity:0}}",
     # the db district loses power once a night
     f".db{{animation:flicker {LOOP}s linear infinite}}",
     "@keyframes flicker{0%,40%{opacity:1}40.4%{opacity:.35}40.8%{opacity:1}"
@@ -73,10 +74,12 @@ css = [
     "55.4%{opacity:.7}55.8%{opacity:.3}56.6%,100%{opacity:1}}",
     f".warn{{animation:warn {LOOP}s linear infinite}}",
     "@keyframes warn{0%,42.5%{opacity:0}42.6%,56.5%{opacity:1}56.6%,100%{opacity:0}}",
+    # while the db is dark, requests stop at its door instead of flowing on
+    f".stall{{animation:warn {LOOP}s linear infinite}}",
     f".back{{animation:back {LOOP}s ease-out infinite}}",
     "@keyframes back{0%,56.5%{opacity:0}56.7%{opacity:.9}64%,100%{opacity:0}}",
     f".uptime{{transform-box:fill-box;transform-origin:left;animation:uptime {LOOP}s linear infinite}}",
-    "@keyframes uptime{0%,42%{transform:scaleX(1)}56%,96%{transform:scaleX(.82)}100%{transform:scaleX(1)}}",
+    "@keyframes uptime{0%,42%{transform:scaleX(1)}56%,95%{transform:scaleX(.82)}100%{transform:scaleX(1)}}",
     # db pool slots fill in turn, the disk tank breathes
     ".slot{animation:slot 3s steps(1) infinite}",
     "@keyframes slot{0%{fill:#8ff5cf}60%,100%{fill:#0f4a50}}",
@@ -90,12 +93,12 @@ css = [
 HOUR = 4  # seconds per in-game hour
 for h in range(7):
     if h == 0:
-        frames = f"0%,{pct(HOUR - .01)}{{opacity:1}}{pct(HOUR)},{pct(28.49)}{{opacity:0}}{pct(28.5)},100%{{opacity:1}}"
+        frames = f"0%,{pct(HOUR - .01)}{{opacity:1}}{pct(HOUR)},{pct(29.25)}{{opacity:0}}100%{{opacity:1}}"
     elif h < 6:
         frames = (f"0%,{pct(h * HOUR - .01)}{{opacity:0}}{pct(h * HOUR)},{pct((h + 1) * HOUR - .01)}{{opacity:1}}"
                   f"{pct((h + 1) * HOUR)},100%{{opacity:0}}")
     else:
-        frames = f"0%,{pct(24 - .01)}{{opacity:0}}{pct(24)},{pct(28.49)}{{opacity:1}}{pct(28.5)},100%{{opacity:0}}"
+        frames = f"0%,{pct(24 - .01)}{{opacity:0}}{pct(24)},{pct(28.5)}{{opacity:1}}{pct(29.25)},100%{{opacity:0}}"
     css.append(f".h{h}{{opacity:{1 if h == 0 else 0};animation:h{h} {LOOP}s linear infinite}}")
     css.append(f"@keyframes h{h}{{{frames}}}")
 
@@ -107,7 +110,8 @@ add('<title id="t">KTLO: keep the lights on</title>')
 add('<desc id="d">A small machine city seen from above at night. Glowing request dots flow from '
     'traffic through three api machines and a database to a disk tank. A clock runs from 00:00 '
     'to 06:00 while the sky turns to dawn. Partway through the night the database district '
-    'flickers and goes dark under a warning sign, then its lights come back on.</desc>')
+    'flickers and goes dark under a warning sign while requests wait at its door, then its lights '
+    'come back on.</desc>')
 add("<style>" + "".join(css) + "</style>")
 
 # ---------------------------------------------------------------- defs
@@ -148,9 +152,9 @@ add(f'<g clip-path="url(#skyclip)"><g class="sun"><circle cx="760" cy="{SKY + 6}
 add(f'<line x1="0" y1="{SKY}" x2="{W}" y2="{SKY}" stroke="{C["teal"]}" stroke-opacity=".5"/>')
 
 # uptime meter, left of the sky bar
-add(f'<text class="lbl" x="28" y="37" fill="{C["ink"]}">uptime</text>')
-add(f'<rect x="92" y="26" width="160" height="12" rx="3" fill="#02292b" stroke="{C["edge"]}"/>')
-add(f'<rect class="uptime" x="94" y="28" width="156" height="8" rx="2" fill="{C["mint"]}"/>')
+add('<text class="lbl" x="28" y="39">uptime</text>')
+add(f'<rect x="112" y="26" width="160" height="12" rx="3" fill="#02292b" stroke="{C["edge"]}"/>')
+add(f'<rect class="uptime" x="114" y="28" width="156" height="8" rx="2" fill="{C["mint"]}"/>')
 
 # clock, right of the sky bar
 add(f'<g font-size="30" font-weight="600" fill="{C["mint"]}" text-anchor="end">')
@@ -178,7 +182,7 @@ for j, y in enumerate((178, 212, 246)):
     add(f'<path d="M66 {y - 8} l10 8 -10 8 M84 {y - 8} l10 8 -10 8 M102 {y - 8} l10 8 -10 8" '
         f'fill="none" stroke="{C["teal"]}" stroke-width="3" stroke-linecap="round" '
         f'class="blink" style="animation-delay:-{j * 2.3:.1f}s"/>')
-add('<text class="lbl" x="95" y="292" text-anchor="middle">traffic</text>')
+add('<text class="lbl" x="95" y="296" text-anchor="middle">traffic</text>')
 
 
 def machine(x, y, w, h, lights, key):
@@ -195,11 +199,18 @@ def machine(x, y, w, h, lights, key):
 add(f'<rect x="300" y="116" width="180" height="192" rx="14" fill="{C["plot"]}" stroke="{C["edge"]}"/>')
 for i, y in enumerate(LANES):
     add(machine(330, y - 20, 120, 40, 6, i))
-add('<text class="lbl" x="390" y="328" text-anchor="middle">api</text>')
+add('<text class="lbl" x="390" y="332" text-anchor="middle">api</text>')
 
 # ---------------------------------------------------------------- db district
-add('<g class="db">')
+# during the outage the pipe past the db door is empty: a strip of plain street
+# and pipe covers the moving dots from the door to the disk
+add('<g class="stall" opacity="0">'
+    f'<rect x="552" y="198" width="388" height="28" fill="{C["ground"]}"/>'
+    '<rect x="552" y="198" width="388" height="28" fill="url(#streets)"/>'
+    f'<path d="M552 {MID} H940" fill="none" stroke="{C["pipe"]}" stroke-width="6"/></g>')
+# the plot stays solid; only its lights go out
 add(f'<rect x="620" y="130" width="190" height="164" rx="14" fill="{C["plot"]}" stroke="{C["edge"]}"/>')
+add('<g class="db">')
 add(machine(650, MID - 26, 130, 52, 5, 1))
 add('<g>')
 for n in range(8):
@@ -209,7 +220,9 @@ add('</g>')
 add('<text class="lbl" x="715" y="160" text-anchor="middle">db</text>')
 add('</g>')
 # the outage: amber outline and a warning sign while the district is dark
-add(f'<g class="warn"><rect x="620" y="130" width="190" height="164" rx="14" fill="none" '
+add(f'<g class="warn">'
+    + "".join(f'<circle cx="{x}" cy="{MID}" r="4" fill="{C["amber"]}"/>' for x in (566, 584, 602))
+    + f'<rect x="620" y="130" width="190" height="164" rx="14" fill="none" '
     f'stroke="{C["amber"]}" stroke-width="2" stroke-dasharray="8 6"/>'
     f'<path d="M715 96 L735 128 L695 128 Z" fill="{C["amber"]}"/>'
     f'<rect x="713" y="106" width="4" height="12" rx="1" fill="{C["night"]}"/>'
@@ -224,7 +237,7 @@ add(f'<circle cx="1022" cy="{MID}" r="58" fill="#0d454b" stroke="{C["teal"]}" st
 add(f'<circle class="tank" cx="1022" cy="{MID}" r="52" fill="{C["teal"]}" fill-opacity=".55"/>')
 add(f'<circle cx="1022" cy="{MID}" r="58" fill="none" stroke="{C["mint"]}" stroke-opacity=".35" '
     f'stroke-dasharray="2 9"/>')
-add('<text class="lbl" x="1022" y="314" text-anchor="middle">disk</text>')
+add('<text class="lbl" x="1022" y="318" text-anchor="middle">disk</text>')
 
 # dawn light over the whole city
 add(f'<rect class="tint" y="{SKY}" width="{W}" height="{H - SKY}" fill="#ffcf9a" opacity="0"/>')
