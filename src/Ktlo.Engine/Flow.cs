@@ -3,7 +3,7 @@ namespace Ktlo.Engine;
 /// <summary>The per-tick flow model: traffic into the api and db, logs onto the disk, and the budget it burns.</summary>
 internal static class Flow
 {
-    public static int Hour(int tick, Tuning t) => Math.Min(5, tick / t.TicksPerGameMinute / 60);
+    public static int Hour(int tick, Tuning t) => Math.Min(t.HourShapePercent.Count - 1, tick / t.TicksPerGameMinute / 60);
 
     public static int Arrivals(int tick, Tuning t, int trafficPercent) =>
         t.BaseTrafficPerTick * t.HourShapePercent[Hour(tick, t)] / 100 * trafficPercent / 100;
@@ -31,6 +31,7 @@ internal static class Flow
         w.Total += arrivals; w.TotalBad += bad; w.BudgetLeft -= bad;
 
         w.Arrivals = arrivals;
+        w.ApiHandled = admitted + overflow;
         w.ApiFailed = failed;
         w.ApiLatencyMs = latencyMs;
     }

@@ -22,6 +22,7 @@ internal sealed class World
     public int ApiInstancesTotal;
     public int ApiQueue;
     public int ApiLatencyMs;
+    public int ApiHandled;
     public int ApiFailed;
     public LogLevel ApiLogLevel = LogLevel.Info;
 

@@ -41,4 +41,33 @@ public class FaultTests
 
     [Fact] public void An_unknown_fault_id_is_refused_at_start() =>
         Assert.Throws<ArgumentException>(() => With(new ScheduledFault("nope", 1)));
+
+    [Fact] public void A_start_tick_outside_the_shift_is_refused_at_start()
+    {
+        Assert.Throws<ArgumentException>(() => With(new ScheduledFault("disk-filling", 0)));
+        Assert.Throws<ArgumentException>(() => With(new ScheduledFault("disk-filling", 7201)));
+    }
+
+    static Tuning Plus(FaultDefinition f) => TestTuning.Fixed with { Faults = [.. TestTuning.Fixed.Faults, f] };
+
+    [Fact] public void A_duration_below_one_tick_is_refused_at_start() =>
+        Assert.Throws<ArgumentException>(() => With(Plus(new("blip", District.Network, Modifier.TrafficPercent, 200, 0, null)), new ScheduledFault("blip", 10)));
+
+    [Fact] public void A_timed_blocker_ending_leaves_another_blockers_connections_held()
+    {   // 50 per 100 ticks together: 10 held by tick 20; 3 instances use 36 on their own
+        var g = With(Plus(new("lock", District.Data, Modifier.DbBlockedConnsPer100Ticks, 25, 20, null)), new ScheduledFault("slow-database", 1), new ScheduledFault("lock", 1));
+        Assert.Single(Run(g, 21).OfType<FaultEnded>()); Assert.Equal(46, g.View(0).Db!.ConnsInUse);
+    }
+
+    [Fact] public void Log_level_returns_to_info_when_a_timed_log_fault_ends()
+    {
+        var g = With(Plus(new("chatty", District.App, Modifier.LogGrowthPercent, 500, 50, null)), new ScheduledFault("chatty", 1));
+        Run(g, 50); Assert.Equal(LogLevel.Debug, g.View(0).Api!.LogLevel); g.Step(); Assert.Equal(LogLevel.Info, g.View(0).Api!.LogLevel);
+    }
+
+    [Fact] public void Generate_handles_no_faults_and_refuses_a_shift_too_short_for_them()
+    {
+        Assert.Empty(Scenario.Generate(5, TestTuning.Fixed with { Faults = [] }, 1).Faults);
+        Assert.Throws<ArgumentException>(() => Scenario.Generate(5, TestTuning.Fixed with { ShiftGameMinutes = 6 }, 1));
+    }
 }

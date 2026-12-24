@@ -33,6 +33,18 @@ public class GameCoreTests
         Assert.Equal(GameStatus.Lost, g.Status); Assert.True(g.View(0).BudgetLeft <= 0);
     }
 
+    [Fact] public void Traffic_shape_may_have_any_number_of_hours_but_not_none()
+    {   // ticks 1..1199 at 100, then 6001 at 80: 599,980 requests, half a percent of it
+        Assert.Equal(2999, Solo(TestTuning.Fixed with { HourShapePercent = [100, 80] }).View(0).BudgetLeft);
+        Assert.Throws<ArgumentException>(() => Solo(TestTuning.Fixed with { HourShapePercent = [] }));
+    }
+
+    [Fact] public void Error_rate_counts_failures_against_requests_handled()
+    {   // hour 0 builds a backlog; in hour 1 only 10 arrive but 250 are handled and 42 of them find no connection
+        var g = Solo(TestTuning.Fixed with { TicksPerGameMinute = 1, HourShapePercent = [300, 10, 10, 10, 10, 10], ApiInstancesStart = 5, BudgetPermille = 1000 });
+        Run(g, 61); Assert.Equal(10, g.View(0).Traffic!.RequestsPerTick); Assert.Equal(168, g.View(0).Api!.ErrorPermille);
+    }
+
     [Fact] public void Tuning_hash_changes_when_a_number_changes() =>
         Assert.NotEqual(TestTuning.Fixed.Hash(), (TestTuning.Fixed with { BaseLatencyMs = 81 }).Hash());
 }

@@ -19,11 +19,13 @@ public sealed record Scenario(IReadOnlyList<ScheduledFault> Faults)
     /// </summary>
     public static Scenario Generate(ulong seed, Tuning tuning, int seatCount)
     {
+        if (tuning.Faults.Count == 0) return None;
         var rng = new Rng(seed);
         int count = 3 + seatCount;
         int from = 10 * tuning.TicksPerGameMinute;
         int to = tuning.ShiftGameMinutes * tuning.TicksPerGameMinute - 20 * tuning.TicksPerGameMinute;
         int window = (to - from) / count;
+        if (window < 1) throw new ArgumentException("The shift is too short to place the scenario's faults.", nameof(tuning));
         var faults = new List<ScheduledFault>(count);
         for (int i = 0; i < count; i++)
         {
@@ -64,7 +66,11 @@ internal static class FaultStep
             if (def.DurationTicks is int d && w.Tick == start + d)
             {
                 w.ActiveFaults.RemoveAt(i);
-                if (def.Modifier == Modifier.DbBlockedConnsPer100Ticks) { w.HeldConns = 0; w.BlockedCounter = 0; w.DbBlockerPid = null; }
+                if (!AnyActive(w, def.Modifier))
+                {
+                    if (def.Modifier == Modifier.DbBlockedConnsPer100Ticks) { w.HeldConns = 0; w.BlockedCounter = 0; w.DbBlockerPid = null; }
+                    if (def.Modifier == Modifier.LogGrowthPercent) w.ApiLogLevel = LogLevel.Info;
+                }
                 events.Add(new FaultEnded(def.Id) { Id = w.NextEventId++, Tick = w.Tick, Visibility = Visibility.Truth, District = def.District });
             }
         }
@@ -75,7 +81,7 @@ internal static class FaultStep
             var def = t.Fault(s.FaultId);
             w.ActiveFaults.Add((def, w.Tick));
             if (def.Modifier == Modifier.LogGrowthPercent) w.ApiLogLevel = LogLevel.Debug;
-            if (def.Modifier == Modifier.DbBlockedConnsPer100Ticks) w.DbBlockerPid = 1000 + w.Rng.NextInt(9000);
+            if (def.Modifier == Modifier.DbBlockedConnsPer100Ticks) w.DbBlockerPid ??= 1000 + w.Rng.NextInt(9000);
             events.Add(new FaultStarted(def.Id) { Id = w.NextEventId++, Tick = w.Tick, Visibility = Visibility.Truth, District = def.District });
         }
 
@@ -95,6 +101,12 @@ internal static class FaultStep
         }
         w.TrafficPercent = traffic ?? 100;
         w.LogGrowthPercent = logGrowth ?? 100;
+    }
+
+    private static bool AnyActive(World w, Modifier m)
+    {
+        foreach (var (def, _) in w.ActiveFaults) if (def.Modifier == m) return true;
+        return false;
     }
 
     private static bool IsActive(World w, string id)
