@@ -72,7 +72,7 @@ public class CommandTests
         Assert.Single(g.Step().OfType<FaultEnded>()); Assert.Equal(LogLevel.Info, g.View(0).Api!.LogLevel);
     }
 
-    // own tests
+    // Beyond the plan's list
 
     [Fact] public void Every_input_gets_one_result_in_seat_then_submission_order()
     {
