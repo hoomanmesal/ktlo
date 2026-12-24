@@ -100,9 +100,9 @@ public class CommandOutputTests
     }
 
     [Fact] public void Status_shows_clock_uptime_budget_and_alerts()
-    {   // tick 1 fails 17 of 100 requests
+    {   // tick 1 fails 17 of 100 requests and fills the pool: two alerts
         var g = Solo(TestTuning.Fixed with { ApiInstancesStart = 5 }); g.Step();
-        Assert.Equal(["time    00:00", "uptime  83.00%", "budget  2983 requests left", "alerts  0"], Ask(g, "status"));
+        Assert.Equal(["time    00:00", "uptime  83.00%", "budget  2983 requests left", "alerts  2"], Ask(g, "status"));
     }
 
     [Fact] public void Help_lists_a_working_pattern_for_every_command()
