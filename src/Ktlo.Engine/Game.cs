@@ -8,11 +8,13 @@ public sealed class Game
     private readonly Tuning _t;
     private readonly Scenario _scenario;
     private readonly World _w;
+    private readonly int _seatCount;
 
     private Game(GameConfig config)
     {
         _t = config.Tuning;
         _scenario = config.Scenario;
+        _seatCount = config.Seats.Count;
         _w = new World { Rng = new Rng(config.Seed) };
         _w.ApiInstancesUp = _t.ApiInstancesStart;
         _w.ApiInstancesTotal = _t.ApiInstancesStart;
@@ -39,8 +41,17 @@ public sealed class Game
     public int Tick => _w.Tick;
     public GameStatus Status => _w.Status;
 
-    /// <summary>Stores a command; it is applied at the start of the next <see cref="Step"/>.</summary>
-    public void Submit(int seat, string commandText) => _w.Pending.Add((seat, commandText));
+    /// <summary>
+    /// Stores a command; it is applied at the start of the next <see cref="Step"/>. Does nothing once the shift has ended.
+    /// Throws <see cref="ArgumentOutOfRangeException"/> for a seat that does not exist.
+    /// </summary>
+    public void Submit(int seat, string commandText)
+    {
+        if (seat < 0 || seat >= _seatCount) throw new ArgumentOutOfRangeException(nameof(seat), seat, "There is no such seat.");
+        if (_w.Status != GameStatus.Running) return;
+        const int max = CommandParser.MaxLength + 1; // enough for the parser to see it is too long
+        _w.Pending.Add((seat, commandText.Length > max ? commandText[..max] : commandText));
+    }
 
     /// <summary>Advances one tick and returns every event, Truth included. Does nothing once the shift has ended.</summary>
     public IReadOnlyList<GameEvent> Step()
@@ -49,6 +60,7 @@ public sealed class Game
         var events = new List<GameEvent>();
         _w.Tick++;
 
+        CommandRunner.ApplyPending(_w, _seatCount, events);
         FaultStep.Run(_w, _t, _scenario, events);
         Flow.ApiStep(_w, _t);
 
