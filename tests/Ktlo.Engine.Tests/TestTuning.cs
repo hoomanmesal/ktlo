@@ -29,6 +29,11 @@ static class TestTuning
         ScaleTicks = 20,
         LogRotateTicks = 10,
         LogRotateFreesPercent = 80,
+        DiskAlertPercent = 90,
+        ErrorAlertPermille = 20,
+        ConnAlertPercent = 98,
+        AlertClearTicks = 20,
+        IncidentQuietTicks = 40,
         Faults =
         [
             new("traffic-spike", District.Network, Modifier.TrafficPercent, 250, 600, null),

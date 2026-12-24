@@ -33,6 +33,13 @@ public sealed record Tuning
     public int LogRotateTicks { get; init; } = 10;
     /// <summary>Share of the log volume that one log rotation removes.</summary>
     public int LogRotateFreesPercent { get; init; } = 80;
+    public int DiskAlertPercent { get; init; } = 90;
+    public int ErrorAlertPermille { get; init; } = 20;
+    public int ConnAlertPercent { get; init; } = 98;
+    /// <summary>An alert clears after its condition has been false for this many ticks in a row.</summary>
+    public int AlertClearTicks { get; init; } = 20;
+    /// <summary>An incident closes after this many ticks in a row without a bad request.</summary>
+    public int IncidentQuietTicks { get; init; } = 40;
     public IReadOnlyList<FaultDefinition> Faults { get; init; } =
     [
         new("traffic-spike", District.Network, Modifier.TrafficPercent, 250, 600, null),
@@ -76,6 +83,11 @@ public sealed record Tuning
         h.Add(ScaleTicks);
         h.Add(LogRotateTicks);
         h.Add(LogRotateFreesPercent);
+        h.Add(DiskAlertPercent);
+        h.Add(ErrorAlertPermille);
+        h.Add(ConnAlertPercent);
+        h.Add(AlertClearTicks);
+        h.Add(IncidentQuietTicks);
         h.Add(Faults.Count);
         foreach (var f in Faults)
         {
