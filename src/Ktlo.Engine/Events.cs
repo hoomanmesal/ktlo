@@ -1,0 +1,15 @@
+namespace Ktlo.Engine;
+
+/// <summary>Everything that happens in a shift. Ids start at 1 and rise by 1.</summary>
+public abstract record GameEvent
+{
+    public long Id { get; init; }
+    public int Tick { get; init; }
+    public long? CauseId { get; init; }
+    public Visibility Visibility { get; init; }
+    public District District { get; init; }
+    public int? Seat { get; init; }
+}
+
+/// <summary>The shift is over, won at 06:00 or lost when the budget ran out.</summary>
+public sealed record ShiftEnded(GameStatus Outcome) : GameEvent;
