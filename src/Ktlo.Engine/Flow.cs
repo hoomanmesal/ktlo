@@ -37,6 +37,7 @@ internal static class Flow
         w.ApiAdmitted = admitted;
         w.ApiTimedOut = overflow;
         w.ApiLatencyMs = latencyMs;
+        w.TickBad = bad;
     }
 
     /// <summary>
@@ -54,6 +55,7 @@ internal static class Flow
         w.ApiConnFailed = admitted - dbOk;
         failed += w.ApiConnFailed;
         int writeFail = w.DbReadOnly ? dbOk * t.WritePercent / 100 : 0;
+        w.ApiWriteFailed = writeFail;
         failed += writeFail;
         int ok = dbOk - writeFail;
 
@@ -64,6 +66,9 @@ internal static class Flow
         if (w.DbReadOnly && w.DiskMilli <= (long)t.DiskCapacityUnits * 10 * t.DiskReadOnlyClearPercent) w.DbReadOnly = false;
         return ok;
     }
+
+    /// <summary>Failures over requests handled in the last tick, in permille.</summary>
+    public static int ErrorPermille(World w) => w.ApiHandled == 0 ? 0 : w.ApiFailed * 1000 / w.ApiHandled;
 
     public static int DiskUsedPercent(World w, Tuning t) => (int)(w.DiskMilli / ((long)t.DiskCapacityUnits * 10));
 }

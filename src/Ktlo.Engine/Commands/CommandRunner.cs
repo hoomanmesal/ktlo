@@ -14,9 +14,11 @@ internal static class CommandRunner
             var action = w.RunningActions[i];
             if (action.DoneTick > w.Tick) { i++; continue; }
             w.RunningActions.RemoveAt(i);
+            long id = w.NextEventId++;
+            Mark(w, action.Kind, id);
             events.Add(new ActionCompleted(action.Kind, Complete(w, t, action))
             {
-                Id = w.NextEventId++, Tick = w.Tick, Visibility = Visibility.Everyone, District = action.District, Seat = action.Seat,
+                Id = id, Tick = w.Tick, Visibility = Visibility.Everyone, District = action.District, Seat = action.Seat,
             });
         }
     }
@@ -34,16 +36,40 @@ internal static class CommandRunner
     {
         var (intent, hint) = CommandParser.Parse(text);
         var (accepted, output) = intent is null ? (false, [hint!]) : intent.ReadsOnly ? (true, Output.For(intent, w, t)) : Act(w, t, seat, intent);
+        long id = w.NextEventId++;
         events.Add(new CommandResult(text, accepted, output)
         {
-            Id = w.NextEventId++, Tick = w.Tick, Visibility = Visibility.SeatOnly, District = intent?.District ?? District.Overview, Seat = seat,
+            Id = id, Tick = w.Tick, Visibility = Visibility.SeatOnly, District = intent?.District ?? District.Overview, Seat = seat,
         });
+
+        if (!accepted || intent is null) return;
+        bool endsBlocker = intent.Kind == IntentKind.DbTerminate && intent.Number == w.DbBlockerPid;
+        // Scale and logrotate change nothing until they complete; a restart takes an instance down at once.
+        if (intent.Kind is IntentKind.SetLogLevel or IntentKind.Restart || endsBlocker) Mark(w, intent.Kind, id);
 
         // After the answer, so the answer comes first in the event list.
         if (intent is { Kind: IntentKind.SetLogLevel, Level: LogLevel.Info })
-            FaultStep.EndByCommand(w, IntentKind.SetLogLevel, Modifier.LogGrowthPercent, events);
-        if (intent is { Kind: IntentKind.DbTerminate } && intent.Number == w.DbBlockerPid)
-            FaultStep.EndByCommand(w, IntentKind.DbTerminate, Modifier.DbBlockedConnsPer100Ticks, events);
+            FaultStep.EndByCommand(w, IntentKind.SetLogLevel, Modifier.LogGrowthPercent, id, events);
+        if (endsBlocker)
+            FaultStep.EndByCommand(w, IntentKind.DbTerminate, Modifier.DbBlockedConnsPer100Ticks, id, events);
+    }
+
+    /// <summary>Makes an event the latest cause for the components its action changes.</summary>
+    private static void Mark(World w, IntentKind kind, long eventId)
+    {
+        switch (kind)
+        {
+            case IntentKind.Scale or IntentKind.Restart:
+                Signals.Mark(w, Component.Api, eventId);
+                Signals.Mark(w, Component.Db, eventId);
+                break;
+            case IntentKind.LogRotate or IntentKind.SetLogLevel:
+                Signals.Mark(w, Component.Disk, eventId);
+                break;
+            case IntentKind.DbTerminate:
+                Signals.Mark(w, Component.Db, eventId);
+                break;
+        }
     }
 
     private static (bool Accepted, IReadOnlyList<string> Output) Act(World w, Tuning t, int seat, Intent intent)

@@ -41,7 +41,7 @@ internal static class Output
             $"time    {Game.Clock(w, t)}",
             $"uptime  {uptime / 100}.{uptime % 100:D2}%",
             $"budget  {w.BudgetLeft} requests left",
-            "alerts  0", // the engine has no alerts yet
+            $"alerts  {w.Alerts.Count}",
         ];
     }
 
