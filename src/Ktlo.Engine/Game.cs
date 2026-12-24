@@ -60,7 +60,8 @@ public sealed class Game
         var events = new List<GameEvent>();
         _w.Tick++;
 
-        CommandRunner.ApplyPending(_w, _seatCount, events);
+        CommandRunner.CompleteDue(_w, _t, events);
+        CommandRunner.ApplyPending(_w, _t, _seatCount, events);
         FaultStep.Run(_w, _t, _scenario, events);
         Flow.ApiStep(_w, _t);
 

@@ -24,6 +24,7 @@ internal sealed class World
     public int ApiLatencyMs;
     public int ApiHandled;
     public int ApiFailed;
+    public int ApiDropped; // by a restart since the last flow step, which counts them and sets this back to 0
     public LogLevel ApiLogLevel = LogLevel.Info;
 
     // Database and disk.
@@ -38,4 +39,7 @@ internal sealed class World
 
     // Commands submitted since the last tick, in submission order.
     public readonly List<(int Seat, string Text)> Pending = [];
+
+    // Accepted actions that have not finished yet, in the order they were started.
+    public readonly List<RunningAction> RunningActions = [];
 }

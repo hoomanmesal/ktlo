@@ -1,24 +1,97 @@
 namespace Ktlo.Engine;
 
-/// <summary>Applies submitted commands: one <see cref="CommandResult"/> per input.</summary>
+/// <summary>An accepted action that takes time. <see cref="Number"/> is the target count of a scale.</summary>
+internal sealed record RunningAction(IntentKind Kind, int Seat, District District, int DoneTick, int Number);
+
+/// <summary>Applies submitted commands, one <see cref="CommandResult"/> per input, and finishes the actions that take time.</summary>
 internal static class CommandRunner
 {
+    /// <summary>Finishes every action due this tick, in the order they were started.</summary>
+    public static void CompleteDue(World w, Tuning t, List<GameEvent> events)
+    {
+        for (int i = 0; i < w.RunningActions.Count;)
+        {
+            var action = w.RunningActions[i];
+            if (action.DoneTick > w.Tick) { i++; continue; }
+            w.RunningActions.RemoveAt(i);
+            events.Add(new ActionCompleted(action.Kind, Complete(w, t, action))
+            {
+                Id = w.NextEventId++, Tick = w.Tick, Visibility = Visibility.Everyone, District = action.District, Seat = action.Seat,
+            });
+        }
+    }
+
     /// <summary>Applies the inputs submitted since the last tick, in seat order, then in the order submitted.</summary>
-    public static void ApplyPending(World w, int seatCount, List<GameEvent> events)
+    public static void ApplyPending(World w, Tuning t, int seatCount, List<GameEvent> events)
     {
         for (int seat = 0; seat < seatCount; seat++)
             foreach (var p in w.Pending)
-                if (p.Seat == seat) Apply(w, seat, p.Text, events);
+                if (p.Seat == seat) Apply(w, t, seat, p.Text, events);
         w.Pending.Clear();
     }
 
-    private static void Apply(World w, int seat, string text, List<GameEvent> events)
+    private static void Apply(World w, Tuning t, int seat, string text, List<GameEvent> events)
     {
         var (intent, hint) = CommandParser.Parse(text);
-        IReadOnlyList<string> output = hint is null ? [] : [hint];
-        events.Add(new CommandResult(text, intent is not null, output)
+        var (accepted, output) = intent is null ? (false, [hint!]) : Run(w, t, seat, intent);
+        events.Add(new CommandResult(text, accepted, output)
         {
             Id = w.NextEventId++, Tick = w.Tick, Visibility = Visibility.SeatOnly, District = intent?.District ?? District.Overview, Seat = seat,
         });
+    }
+
+    private static (bool Accepted, IReadOnlyList<string> Output) Run(World w, Tuning t, int seat, Intent intent)
+    {
+        int number = intent.Number ?? 0;
+        switch (intent.Kind)
+        {
+            case IntentKind.Scale:
+                if (number < 1 || number > t.MaxApiInstances) return (false, [$"scale: api needs between 1 and {t.MaxApiInstances} instances"]);
+                return TryStart(w, seat, intent, t.ScaleTicks) ? (true, [$"scaling api to {number}..."]) : InProgress("scale");
+
+            case IntentKind.Restart:
+                if (!TryStart(w, seat, intent, t.RestartTicks)) return InProgress("restart");
+                w.ApiDropped += w.ApiQueue;
+                w.ApiQueue = 0;
+                w.ApiInstancesUp = Math.Max(0, w.ApiInstancesUp - 1);
+                return (true, ["restarting api..."]);
+
+            case IntentKind.LogRotate:
+                return TryStart(w, seat, intent, t.LogRotateTicks) ? (true, ["rotating logs..."]) : InProgress("logrotate");
+
+            default:
+                return (true, []);
+        }
+    }
+
+    /// <summary>Starts a timed action, unless one of the same kind is still running.</summary>
+    private static bool TryStart(World w, int seat, Intent intent, int ticks)
+    {
+        foreach (var a in w.RunningActions) if (a.Kind == intent.Kind) return false;
+        w.RunningActions.Add(new RunningAction(intent.Kind, seat, intent.District, w.Tick + ticks, intent.Number ?? 0));
+        return true;
+    }
+
+    private static (bool, IReadOnlyList<string>) InProgress(string command) => (false, [$"{command}: already in progress"]);
+
+    /// <summary>Applies the effect of a finished action and returns its summary.</summary>
+    private static string Complete(World w, Tuning t, RunningAction action)
+    {
+        switch (action.Kind)
+        {
+            case IntentKind.Scale:
+                w.ApiInstancesTotal = action.Number;
+                w.ApiInstancesUp = action.Number;
+                return $"api scaled to {action.Number}";
+
+            case IntentKind.Restart:
+                w.ApiInstancesUp = Math.Min(w.ApiInstancesTotal, w.ApiInstancesUp + 1);
+                return "api restarted";
+
+            default: // LogRotate, the only other action that takes time
+                long logMilli = Math.Max(0, w.DiskMilli - (long)t.DiskBaseUnits * 1000);
+                w.DiskMilli -= logMilli * t.LogRotateFreesPercent / 100;
+                return "logs rotated";
+        }
     }
 }

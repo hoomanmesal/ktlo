@@ -24,14 +24,15 @@ internal static class Flow
         int capacity = w.ApiInstancesUp * t.ApiCapacityPerInstance;
         int admitted = Math.Min(w.ApiQueue, capacity); w.ApiQueue -= admitted;
         int overflow = Math.Max(0, w.ApiQueue - capacity * t.ApiTimeoutTicks); w.ApiQueue -= overflow;
-        int failed = overflow;
+        int dropped = w.ApiDropped; w.ApiDropped = 0;
+        int failed = overflow + dropped;
         int ok = DbAndDiskStep(w, t, admitted, ref failed);
         int latencyMs = t.BaseLatencyMs + (capacity == 0 ? t.ApiTimeoutTicks * 100 : w.ApiQueue * 100 / capacity);
         int bad = failed + (latencyMs > t.SlowThresholdMs ? ok : 0);
         w.Total += arrivals; w.TotalBad += bad; w.BudgetLeft -= bad;
 
         w.Arrivals = arrivals;
-        w.ApiHandled = admitted + overflow;
+        w.ApiHandled = admitted + overflow + dropped;
         w.ApiFailed = failed;
         w.ApiLatencyMs = latencyMs;
     }
