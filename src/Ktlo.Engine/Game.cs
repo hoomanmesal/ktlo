@@ -24,7 +24,15 @@ public sealed class Game
     public static Game Start(GameConfig config)
     {
         if (config.Seats.Count == 0) throw new ArgumentException("A game needs at least one seat.", nameof(config));
-        foreach (var f in config.Scenario.Faults) config.Tuning.Fault(f.FaultId);
+        if (config.Tuning.HourShapePercent.Count == 0) throw new ArgumentException("The traffic shape needs at least one hour.", nameof(config));
+        if (config.Tuning.TicksPerGameMinute < 1 || config.Tuning.ShiftGameMinutes < 1) throw new ArgumentException("The shift needs at least one game minute and one tick per game minute.", nameof(config));
+        int shiftTicks = config.Tuning.ShiftGameMinutes * config.Tuning.TicksPerGameMinute;
+        foreach (var f in config.Scenario.Faults)
+        {
+            var def = config.Tuning.Fault(f.FaultId);
+            if (f.StartTick < 1 || f.StartTick > shiftTicks) throw new ArgumentException($"Fault '{f.FaultId}' starts at tick {f.StartTick}, outside 1..{shiftTicks}.", nameof(config));
+            if (def.DurationTicks < 1) throw new ArgumentException($"Fault '{f.FaultId}' has a duration below 1 tick.", nameof(config));
+        }
         return new Game(config);
     }
 
@@ -52,7 +60,7 @@ public sealed class Game
     public SeatView View(int seat)
     {
         int uptime = _w.Total == 0 ? 10000 : (int)((_w.Total - _w.TotalBad) * 10000 / _w.Total);
-        int errorPermille = _w.Arrivals == 0 ? 0 : _w.ApiFailed * 1000 / _w.Arrivals;
+        int errorPermille = _w.ApiHandled == 0 ? 0 : _w.ApiFailed * 1000 / _w.ApiHandled;
         var api = new ApiView(_w.ApiInstancesUp, _w.ApiInstancesTotal, _w.ApiQueue, _w.ApiLatencyMs, errorPermille, _w.ApiLogLevel);
         var db = new DbView(_t.DbPoolSize, _w.DbConnsInUse, _w.DbReadOnly);
         var disk = new DiskView(Flow.DiskUsedPercent(_w, _t));
