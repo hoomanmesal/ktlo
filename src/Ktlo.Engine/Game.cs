@@ -72,17 +72,18 @@ public sealed class Game
 
     public SeatView View(int seat)
     {
-        int uptime = _w.Total == 0 ? 10000 : (int)((_w.Total - _w.TotalBad) * 10000 / _w.Total);
         int errorPermille = _w.ApiHandled == 0 ? 0 : _w.ApiFailed * 1000 / _w.ApiHandled;
         var api = new ApiView(_w.ApiInstancesUp, _w.ApiInstancesTotal, _w.ApiQueue, _w.ApiLatencyMs, errorPermille, _w.ApiLogLevel);
         var db = new DbView(_t.DbPoolSize, _w.DbConnsInUse, _w.DbReadOnly);
         var disk = new DiskView(Flow.DiskUsedPercent(_w, _t));
-        return new SeatView(_w.Tick, Clock(), _w.Status, uptime, _w.BudgetLeft, [], api, db, disk, new TrafficView(_w.Arrivals));
+        return new SeatView(_w.Tick, Clock(_w, _t), _w.Status, UptimePermyriad(_w), _w.BudgetLeft, [], api, db, disk, new TrafficView(_w.Arrivals));
     }
 
-    private string Clock()
+    internal static int UptimePermyriad(World w) => w.Total == 0 ? 10000 : (int)((w.Total - w.TotalBad) * 10000 / w.Total);
+
+    internal static string Clock(World w, Tuning t)
     {
-        int gameMinute = _w.Tick / _t.TicksPerGameMinute;
+        int gameMinute = w.Tick / t.TicksPerGameMinute;
         return $"{gameMinute / 60:D2}:{gameMinute % 60:D2}";
     }
 

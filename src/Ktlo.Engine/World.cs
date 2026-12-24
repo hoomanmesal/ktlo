@@ -24,6 +24,9 @@ internal sealed class World
     public int ApiLatencyMs;
     public int ApiHandled;
     public int ApiFailed;
+    public int ApiAdmitted;
+    public int ApiConnFailed;
+    public int ApiTimedOut;
     public int ApiDropped; // by a restart since the last flow step, which counts them and sets this back to 0
     public LogLevel ApiLogLevel = LogLevel.Info;
 

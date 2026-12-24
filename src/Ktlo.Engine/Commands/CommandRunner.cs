@@ -33,14 +33,14 @@ internal static class CommandRunner
     private static void Apply(World w, Tuning t, int seat, string text, List<GameEvent> events)
     {
         var (intent, hint) = CommandParser.Parse(text);
-        var (accepted, output) = intent is null ? (false, [hint!]) : Run(w, t, seat, intent);
+        var (accepted, output) = intent is null ? (false, [hint!]) : intent.ReadsOnly ? (true, Output.For(intent, w, t)) : Act(w, t, seat, intent);
         events.Add(new CommandResult(text, accepted, output)
         {
             Id = w.NextEventId++, Tick = w.Tick, Visibility = Visibility.SeatOnly, District = intent?.District ?? District.Overview, Seat = seat,
         });
     }
 
-    private static (bool Accepted, IReadOnlyList<string> Output) Run(World w, Tuning t, int seat, Intent intent)
+    private static (bool Accepted, IReadOnlyList<string> Output) Act(World w, Tuning t, int seat, Intent intent)
     {
         int number = intent.Number ?? 0;
         switch (intent.Kind)
