@@ -1,5 +1,8 @@
 namespace Ktlo.Engine;
 
+/// <summary>The parts of the system that remember the last event that changed them.</summary>
+internal enum Component { Traffic, Api, Db, Disk }
+
 /// <summary>An alert that is active now.</summary>
 internal sealed class ActiveAlert
 {
@@ -8,9 +11,11 @@ internal sealed class ActiveAlert
     public required int Value;
     public required int SinceTick;
     public int QuietTicks; // in a row with the condition false
+    public Component Source; // where the condition came from when it last held
+    public long? EndedById; // what stopped it, while quiet
 }
 
-/// <summary>Turns the state after the flow step into alerts.</summary>
+/// <summary>Turns the state after the flow step into alerts, each with the id of the event that caused it.</summary>
 internal static class Signals
 {
     private static readonly AlertKind[] Kinds =
@@ -18,6 +23,13 @@ internal static class Signals
 
     public static District DistrictOf(AlertKind kind) =>
         kind is AlertKind.ApiLatencyHigh or AlertKind.ErrorRateHigh ? District.App : District.Data;
+
+    /// <summary>Makes an event the latest cause for a component.</summary>
+    public static void Mark(World w, Component component, long eventId)
+    {
+        w.Markers[(int)component] = eventId;
+        w.MarkerTicks[(int)component] = w.Tick;
+    }
 
     /// <summary>Runs once per tick, after the flow step.</summary>
     public static void Run(World w, Tuning t, List<GameEvent> events)
@@ -31,19 +43,57 @@ internal static class Signals
         var alert = w.Alerts.Find(a => a.Kind == kind);
         if (high)
         {
+            var (cause, source) = Blame(w, kind);
             if (alert is null)
             {
                 alert = new ActiveAlert { Kind = kind, RaisedId = w.NextEventId++, Value = value, SinceTick = w.Tick };
                 w.Alerts.Add(alert);
-                events.Add(new AlertRaised(kind, value) { Id = alert.RaisedId, Tick = w.Tick, Visibility = Visibility.Everyone, District = DistrictOf(kind) });
+                events.Add(new AlertRaised(kind, value) { Id = alert.RaisedId, Tick = w.Tick, CauseId = cause, Visibility = Visibility.Everyone, District = DistrictOf(kind) });
             }
             alert.QuietTicks = 0;
+            alert.Source = source;
+            return;
         }
-        else if (alert is not null && ++alert.QuietTicks >= t.AlertClearTicks)
+
+        if (alert is null) return;
+        if (++alert.QuietTicks == 1) alert.EndedById = EndedBy(w, alert.Source);
+        if (alert.QuietTicks >= t.AlertClearTicks)
         {
             w.Alerts.Remove(alert);
-            events.Add(new AlertCleared(kind) { Id = w.NextEventId++, Tick = w.Tick, Visibility = Visibility.Everyone, District = DistrictOf(kind) });
+            events.Add(new AlertCleared(kind) { Id = w.NextEventId++, Tick = w.Tick, CauseId = alert.EndedById, Visibility = Visibility.Everyone, District = DistrictOf(kind) });
         }
+    }
+
+    /// <summary>The event behind a condition that holds now, and the component where a change would end it.</summary>
+    private static (long? CauseId, Component Source) Blame(World w, AlertKind kind) => kind switch
+    {
+        AlertKind.ApiLatencyHigh => BlameApi(w),
+        AlertKind.ErrorRateHigh => BlameBadRequests(w),
+        AlertKind.DiskAlmostFull => (w.Markers[(int)Component.Disk], Component.Disk),
+        _ => (w.Markers[(int)Component.Db], Component.Db),
+    };
+
+    /// <summary>Blames the largest source of bad requests this tick; on a tie, the first of the three below.</summary>
+    private static (long? CauseId, Component Source) BlameBadRequests(World w)
+    {
+        int slowOrTimedOut = w.TickBad - w.ApiConnFailed - w.ApiWriteFailed;
+        long? db = w.Markers[(int)Component.Db];
+        if (w.ApiConnFailed >= Math.Max(w.ApiWriteFailed, slowOrTimedOut)) return (db, Component.Db);
+        if (w.ApiWriteFailed >= slowOrTimedOut) return (db, Component.Disk); // only freeing the disk ends read-only
+        return BlameApi(w);
+    }
+
+    private static (long? CauseId, Component Source) BlameApi(World w) =>
+        (w.Markers[(int)Component.Api] ?? w.Markers[(int)Component.Traffic], Component.Api);
+
+    /// <summary>
+    /// The event that ended a condition on its first quiet tick: the one that changed its source this tick, or null.
+    /// Writes recover one tick after the disk does, so the disk may also have changed on the tick before.
+    /// </summary>
+    private static long? EndedBy(World w, Component source)
+    {
+        int since = source == Component.Disk ? w.Tick - 1 : w.Tick;
+        return w.MarkerTicks[(int)source] >= since ? w.Markers[(int)source] : null;
     }
 
     private static (int Value, bool High) Measure(World w, Tuning t, AlertKind kind)

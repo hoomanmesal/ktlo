@@ -63,7 +63,7 @@ internal static class FaultStep
         for (int i = w.ActiveFaults.Count - 1; i >= 0; i--)
         {
             var (def, start) = w.ActiveFaults[i];
-            if (def.DurationTicks is int d && w.Tick == start + d) End(w, i, events);
+            if (def.DurationTicks is int d && w.Tick == start + d) End(w, i, null, events);
         }
 
         foreach (var s in scenario.Faults)
@@ -73,7 +73,9 @@ internal static class FaultStep
             w.ActiveFaults.Add((def, w.Tick));
             if (def.Modifier == Modifier.LogGrowthPercent) w.ApiLogLevel = LogLevel.Debug;
             if (def.Modifier == Modifier.DbBlockedConnsPer100Ticks) w.DbBlockerPid ??= 1000 + w.Rng.NextInt(9000);
-            events.Add(new FaultStarted(def.Id) { Id = w.NextEventId++, Tick = w.Tick, Visibility = Visibility.Truth, District = def.District });
+            long id = w.NextEventId++;
+            Signals.Mark(w, ComponentOf(def.Modifier), id);
+            events.Add(new FaultStarted(def.Id) { Id = id, Tick = w.Tick, Visibility = Visibility.Truth, District = def.District });
         }
 
         // Percent modifiers replace 100; the largest active value wins.
@@ -94,18 +96,18 @@ internal static class FaultStep
         w.LogGrowthPercent = logGrowth ?? 100;
     }
 
-    /// <summary>Ends every active fault that sets <paramref name="modifier"/> and is ended by <paramref name="command"/>.</summary>
-    public static void EndByCommand(World w, IntentKind command, Modifier modifier, List<GameEvent> events)
+    /// <summary>Ends every active fault that sets <paramref name="modifier"/> and is ended by <paramref name="command"/>. <paramref name="causeId"/> is that command's result.</summary>
+    public static void EndByCommand(World w, IntentKind command, Modifier modifier, long causeId, List<GameEvent> events)
     {
         for (int i = w.ActiveFaults.Count - 1; i >= 0; i--)
         {
             var def = w.ActiveFaults[i].Def;
-            if (def.EndedBy == command && def.Modifier == modifier) End(w, i, events);
+            if (def.EndedBy == command && def.Modifier == modifier) End(w, i, causeId, events);
         }
     }
 
     /// <summary>Removes one active fault, and undoes its side effects unless another active fault has the same modifier.</summary>
-    private static void End(World w, int index, List<GameEvent> events)
+    private static void End(World w, int index, long? causeId, List<GameEvent> events)
     {
         var def = w.ActiveFaults[index].Def;
         w.ActiveFaults.RemoveAt(index);
@@ -114,8 +116,15 @@ internal static class FaultStep
             if (def.Modifier == Modifier.DbBlockedConnsPer100Ticks) { w.HeldConns = 0; w.BlockedCounter = 0; w.DbBlockerPid = null; }
             if (def.Modifier == Modifier.LogGrowthPercent) w.ApiLogLevel = LogLevel.Info;
         }
-        events.Add(new FaultEnded(def.Id) { Id = w.NextEventId++, Tick = w.Tick, Visibility = Visibility.Truth, District = def.District });
+        events.Add(new FaultEnded(def.Id) { Id = w.NextEventId++, Tick = w.Tick, CauseId = causeId, Visibility = Visibility.Truth, District = def.District });
     }
+
+    private static Component ComponentOf(Modifier m) => m switch
+    {
+        Modifier.TrafficPercent => Component.Traffic,
+        Modifier.LogGrowthPercent => Component.Disk,
+        _ => Component.Db,
+    };
 
     private static bool AnyActive(World w, Modifier m)
     {

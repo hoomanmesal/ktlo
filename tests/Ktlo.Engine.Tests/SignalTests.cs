@@ -41,4 +41,74 @@ public class SignalTests
         Assert.Equal([(AlertKind.ErrorRateHigh, District.App, 170), (AlertKind.DbConnectionsHigh, District.Data, 100)], ev.Select(a => (a.Kind, a.District, a.Value)));
         Assert.All(ev, a => { Assert.Equal(Visibility.Everyone, a.Visibility); Assert.Equal(1, a.Tick); Assert.Null(a.CauseId); });
     }
+
+    [Fact] public void An_alert_points_at_the_command_that_caused_it()
+    {
+        var g = Solo(); g.Submit(0, "scale api 5"); var ev = Run(g, 30);
+        var done = ev.OfType<ActionCompleted>().Single();
+        Assert.Equal(done.Id, ev.OfType<AlertRaised>().Single(a => a.Kind == AlertKind.ErrorRateHigh).CauseId);
+    }
+
+    [Fact] public void Clearing_points_at_the_action_that_ended_the_condition()
+    {
+        var g = Solo(); g.Submit(0, "scale api 5"); Run(g, 30); g.Submit(0, "scale api 4"); var ev = Run(g, 60);
+        var fix = ev.OfType<ActionCompleted>().Single();
+        Assert.Equal(2, ev.OfType<AlertCleared>().Count()); Assert.All(ev.OfType<AlertCleared>(), c => Assert.Equal(fix.Id, c.CauseId));
+    }
+
+    [Fact] public void A_clear_that_no_action_brought_about_has_no_cause()
+    {
+        var t = TestTuning.Fixed with { Faults = [new("lock", District.Data, Modifier.DbBlockedConnsPer100Ticks, 100, 20, null)] };
+        var ev = Run(With(t, new ScheduledFault("lock", 1)), 60);
+        Assert.Null(ev.OfType<FaultEnded>().Single().CauseId);
+        Assert.NotEmpty(ev.OfType<AlertCleared>()); Assert.All(ev.OfType<AlertCleared>(), c => Assert.Null(c.CauseId));
+        Assert.Equal(ev.OfType<FaultStarted>().Single().Id, ev.OfType<AlertRaised>().Single(a => a.Kind == AlertKind.DbConnectionsHigh).CauseId);
+    }
+
+    [Fact] public void Slow_responses_under_a_traffic_spike_point_at_the_spike()
+    {   // 250 arrive and 150 are served, so the queue grows by 100 a tick: 80 + 1400 * 100 / 150 ms on tick 14
+        var ev = Run(With(new ScheduledFault("traffic-spike", 1)), 16);
+        var slow = ev.OfType<AlertRaised>().Single(a => a.Kind == AlertKind.ApiLatencyHigh);
+        Assert.Equal(ev.OfType<FaultStarted>().Single().Id, slow.CauseId); Assert.Equal(14, slow.Tick); Assert.Equal(1013, slow.Value);
+    }
+
+    [Fact] public void An_outage_from_a_restart_points_at_the_restart()
+    {
+        var g = Solo(TestTuning.Fixed with { ApiInstancesStart = 2, ApiCapacityPerInstance = 25 }); var before = Run(g, 5);
+        g.Submit(0, "restart api"); var ev = g.Step(); Assert.Empty(before);
+        Assert.Equal(Result(ev, 0).Id, ev.OfType<AlertRaised>().Single(a => a.Kind == AlertKind.ErrorRateHigh).CauseId);
+    }
+
+    [Fact] public void A_fault_ended_by_a_command_points_at_that_command()
+    {
+        var g = With(new ScheduledFault("disk-filling", 1)); Run(g, 5); g.Submit(0, "loglevel api info"); var ev = g.Step();
+        Assert.Equal(Result(ev, 0).Id, ev.OfType<FaultEnded>().Single().CauseId);
+    }
+
+    [Fact] public void Terminating_the_wrong_pid_is_not_blamed_for_a_full_pool()
+    {
+        var g = With(new ScheduledFault("slow-database", 1)); var ev = Run(g, 1);
+        g.Submit(0, "select pg_terminate_backend(1);"); ev.AddRange(Run(g, 59));
+        Assert.Equal(ev.OfType<FaultStarted>().Single().Id, ev.OfType<AlertRaised>().Single(a => a.Kind == AlertKind.DbConnectionsHigh).CauseId);
+    }
+
+    [Fact] public void Terminating_the_blocker_is_what_cleared_the_full_pool()
+    {
+        var g = With(new ScheduledFault("slow-database", 1)); Run(g, 60);
+        g.Submit(0, "select * from pg_stat_activity;"); var pid = Result(g.Step(), 0).Output[2].Split('|')[0].Trim();
+        g.Submit(0, $"select pg_terminate_backend({pid});"); var ev = g.Step().ToList(); ev.AddRange(Run(g, 25));
+        Assert.Equal(Result(ev, 0).Id, ev.OfType<AlertCleared>().Single(c => c.Kind == AlertKind.DbConnectionsHigh).CauseId);
+    }
+
+    [Fact] public void A_log_level_change_is_the_latest_cause_for_the_disk()
+    {
+        var g = Solo(TestTuning.Fixed with { DiskStartUsedUnits = 89999 }); g.Submit(0, "loglevel api debug"); var ev = g.Step();
+        Assert.Equal(Result(ev, 0).Id, ev.OfType<AlertRaised>().Single().CauseId);
+    }
+
+    [Fact] public void Write_failures_that_stop_after_a_log_rotation_point_at_it()
+    {   // the rotation ends read-only within its tick, so writes work again from the next one
+        var g = Solo(TestTuning.Fixed with { DiskStartUsedUnits = 100000 }); Run(g, 1); g.Submit(0, "logrotate"); var ev = Run(g, 40);
+        Assert.Equal(ev.OfType<ActionCompleted>().Single().Id, ev.OfType<AlertCleared>().Single(c => c.Kind == AlertKind.ErrorRateHigh).CauseId);
+    }
 }

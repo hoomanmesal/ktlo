@@ -37,6 +37,7 @@ internal static class Flow
         w.ApiAdmitted = admitted;
         w.ApiTimedOut = overflow;
         w.ApiLatencyMs = latencyMs;
+        w.TickBad = bad;
     }
 
     /// <summary>
@@ -54,6 +55,7 @@ internal static class Flow
         w.ApiConnFailed = admitted - dbOk;
         failed += w.ApiConnFailed;
         int writeFail = w.DbReadOnly ? dbOk * t.WritePercent / 100 : 0;
+        w.ApiWriteFailed = writeFail;
         failed += writeFail;
         int ok = dbOk - writeFail;
 

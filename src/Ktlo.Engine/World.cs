@@ -26,7 +26,9 @@ internal sealed class World
     public int ApiFailed;
     public int ApiAdmitted;
     public int ApiConnFailed;
+    public int ApiWriteFailed;
     public int ApiTimedOut;
+    public int TickBad;
     public int ApiDropped; // by a restart since the last flow step, which counts them and sets this back to 0
     public LogLevel ApiLogLevel = LogLevel.Info;
 
@@ -39,6 +41,10 @@ internal sealed class World
     public long Total;
     public long TotalBad;
     public long BudgetLeft;
+
+    // Per Component, the id of the last event worth blaming and the tick it was set.
+    public readonly long?[] Markers = new long?[4];
+    public readonly int[] MarkerTicks = new int[4];
 
     // Alerts active now, in the order they were raised.
     public readonly List<ActiveAlert> Alerts = [];
