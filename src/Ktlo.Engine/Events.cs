@@ -31,3 +31,6 @@ public sealed record AlertRaised(AlertKind Kind, int Value) : GameEvent;
 
 /// <summary>An alert's condition has been false for <see cref="Tuning.AlertClearTicks"/> ticks in a row.</summary>
 public sealed record AlertCleared(AlertKind Kind) : GameEvent;
+
+/// <summary>The database stopped or resumed accepting writes.</summary>
+public sealed record DbReadOnlyChanged(bool ReadOnly) : GameEvent;

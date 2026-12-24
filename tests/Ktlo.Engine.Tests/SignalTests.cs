@@ -111,4 +111,22 @@ public class SignalTests
         var g = Solo(TestTuning.Fixed with { DiskStartUsedUnits = 100000 }); Run(g, 1); g.Submit(0, "logrotate"); var ev = Run(g, 40);
         Assert.Equal(ev.OfType<ActionCompleted>().Single().Id, ev.OfType<AlertCleared>().Single(c => c.Kind == AlertKind.ErrorRateHigh).CauseId);
     }
+
+    [Fact] public void Read_only_traces_back_to_the_disk_fault()
+    {
+        var g = With(TestTuning.Fixed with { DiskStartUsedUnits = 89000 }, new ScheduledFault("disk-filling", 1)); var ev = Run(g, 500);
+        var fault = ev.OfType<FaultStarted>().Single(); var disk = ev.OfType<AlertRaised>().Single(a => a.Kind == AlertKind.DiskAlmostFull);
+        var ro = ev.OfType<DbReadOnlyChanged>().Single(x => x.ReadOnly);
+        Assert.Equal(fault.Id, disk.CauseId); Assert.Equal(disk.Id, ro.CauseId);
+    }
+
+    [Fact] public void Read_only_ends_for_the_data_district_and_points_at_the_log_rotation()
+    {
+        var g = Solo(TestTuning.Fixed with { DiskStartUsedUnits = 100000 }); var ev = Run(g, 1); g.Submit(0, "logrotate"); ev.AddRange(Run(g, 12));
+        var on = ev.OfType<DbReadOnlyChanged>().Single(x => x.ReadOnly); var off = ev.OfType<DbReadOnlyChanged>().Single(x => !x.ReadOnly);
+        Assert.Equal(ev.OfType<AlertRaised>().Single(a => a.Kind == AlertKind.DiskAlmostFull).Id, on.CauseId);
+        Assert.Equal(on.Id, ev.OfType<AlertRaised>().Single(a => a.Kind == AlertKind.ErrorRateHigh).CauseId);
+        Assert.Equal(ev.OfType<ActionCompleted>().Single().Id, off.CauseId);
+        Assert.All(new[] { on, off }, e => { Assert.Equal(Visibility.DistrictOnly, e.Visibility); Assert.Equal(District.Data, e.District); });
+    }
 }

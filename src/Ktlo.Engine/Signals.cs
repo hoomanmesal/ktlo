@@ -35,6 +35,20 @@ internal static class Signals
     public static void Run(World w, Tuning t, List<GameEvent> events)
     {
         foreach (var kind in Kinds) UpdateAlert(w, t, kind, events);
+        ReportReadOnly(w, events);
+    }
+
+    /// <summary>Reports a change of read-only. Turning it on makes that event the latest cause for the database.</summary>
+    private static void ReportReadOnly(World w, List<GameEvent> events)
+    {
+        if (w.DbReadOnly == w.ReadOnlyReported) return;
+        w.ReadOnlyReported = w.DbReadOnly;
+        long? cause = w.DbReadOnly
+            ? w.Alerts.Find(a => a.Kind == AlertKind.DiskAlmostFull)?.RaisedId ?? w.Markers[(int)Component.Disk]
+            : EndedBy(w, Component.Disk);
+        long id = w.NextEventId++;
+        events.Add(new DbReadOnlyChanged(w.DbReadOnly) { Id = id, Tick = w.Tick, CauseId = cause, Visibility = Visibility.DistrictOnly, District = District.Data });
+        if (w.DbReadOnly) Mark(w, Component.Db, id);
     }
 
     private static void UpdateAlert(World w, Tuning t, AlertKind kind, List<GameEvent> events)

@@ -35,6 +35,7 @@ internal sealed class World
     // Database and disk.
     public int DbConnsInUse;
     public bool DbReadOnly;
+    public bool ReadOnlyReported; // the value the last DbReadOnlyChanged gave
     public long DiskMilli;
 
     // Error budget.
