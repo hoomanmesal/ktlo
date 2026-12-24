@@ -40,6 +40,9 @@ internal sealed class World
     public long TotalBad;
     public long BudgetLeft;
 
+    // Alerts active now, in the order they were raised.
+    public readonly List<ActiveAlert> Alerts = [];
+
     // Commands submitted since the last tick, in submission order.
     public readonly List<(int Seat, string Text)> Pending = [];
 

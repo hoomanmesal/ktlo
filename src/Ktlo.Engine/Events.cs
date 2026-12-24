@@ -25,3 +25,9 @@ public sealed record CommandResult(string Input, bool Accepted, IReadOnlyList<st
 
 /// <summary>An action that takes time has finished. <see cref="GameEvent.Seat"/> is who ran it.</summary>
 public sealed record ActionCompleted(IntentKind Kind, string Summary) : GameEvent;
+
+/// <summary>Something is observably wrong. <see cref="Value"/> is the measurement on the tick it was raised.</summary>
+public sealed record AlertRaised(AlertKind Kind, int Value) : GameEvent;
+
+/// <summary>An alert's condition has been false for <see cref="Tuning.AlertClearTicks"/> ticks in a row.</summary>
+public sealed record AlertCleared(AlertKind Kind) : GameEvent;

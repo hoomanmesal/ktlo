@@ -65,5 +65,8 @@ internal static class Flow
         return ok;
     }
 
+    /// <summary>Failures over requests handled in the last tick, in permille.</summary>
+    public static int ErrorPermille(World w) => w.ApiHandled == 0 ? 0 : w.ApiFailed * 1000 / w.ApiHandled;
+
     public static int DiskUsedPercent(World w, Tuning t) => (int)(w.DiskMilli / ((long)t.DiskCapacityUnits * 10));
 }

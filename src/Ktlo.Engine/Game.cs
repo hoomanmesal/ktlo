@@ -64,6 +64,7 @@ public sealed class Game
         CommandRunner.ApplyPending(_w, _t, _seatCount, events);
         FaultStep.Run(_w, _t, _scenario, events);
         Flow.ApiStep(_w, _t);
+        Signals.Run(_w, _t, events);
 
         if (_w.BudgetLeft <= 0) EndShift(GameStatus.Lost, events);
         else if (_w.Tick == _t.ShiftGameMinutes * _t.TicksPerGameMinute) EndShift(GameStatus.Won, events);
@@ -72,11 +73,11 @@ public sealed class Game
 
     public SeatView View(int seat)
     {
-        int errorPermille = _w.ApiHandled == 0 ? 0 : _w.ApiFailed * 1000 / _w.ApiHandled;
-        var api = new ApiView(_w.ApiInstancesUp, _w.ApiInstancesTotal, _w.ApiQueue, _w.ApiLatencyMs, errorPermille, _w.ApiLogLevel);
+        var api = new ApiView(_w.ApiInstancesUp, _w.ApiInstancesTotal, _w.ApiQueue, _w.ApiLatencyMs, Flow.ErrorPermille(_w), _w.ApiLogLevel);
         var db = new DbView(_t.DbPoolSize, _w.DbConnsInUse, _w.DbReadOnly);
         var disk = new DiskView(Flow.DiskUsedPercent(_w, _t));
-        return new SeatView(_w.Tick, Clock(_w, _t), _w.Status, UptimePermyriad(_w), _w.BudgetLeft, [], api, db, disk, new TrafficView(_w.Arrivals));
+        var alerts = _w.Alerts.ConvertAll(a => new AlertView(a.Kind, Signals.DistrictOf(a.Kind), a.Value, a.SinceTick));
+        return new SeatView(_w.Tick, Clock(_w, _t), _w.Status, UptimePermyriad(_w), _w.BudgetLeft, alerts, api, db, disk, new TrafficView(_w.Arrivals));
     }
 
     internal static int UptimePermyriad(World w) => w.Total == 0 ? 10000 : (int)((w.Total - w.TotalBad) * 10000 / w.Total);
