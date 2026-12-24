@@ -16,6 +16,11 @@ internal sealed class World
     public int ApiFailed;
     public LogLevel ApiLogLevel = LogLevel.Info;
 
+    // Database and disk.
+    public int DbConnsInUse;
+    public bool DbReadOnly;
+    public long DiskMilli;
+
     // Error budget.
     public long Total;
     public long TotalBad;
