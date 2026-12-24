@@ -8,7 +8,7 @@ public sealed record Tuning
     public int TicksPerGameMinute { get; init; } = 20;
     public int ShiftGameMinutes { get; init; } = 360;
     public int BaseTrafficPerTick { get; init; } = 100;
-    /// <summary>Traffic per game hour, in percent of <see cref="BaseTrafficPerTick"/>. One entry per hour of the shift.</summary>
+    /// <summary>Traffic per game hour, in percent of <see cref="BaseTrafficPerTick"/>. One entry per hour; the last one also covers any later hours.</summary>
     public IReadOnlyList<int> HourShapePercent { get; init; } = [100, 80, 60, 60, 80, 120];
     public int ApiInstancesStart { get; init; } = 3;
     public int ApiCapacityPerInstance { get; init; } = 50;

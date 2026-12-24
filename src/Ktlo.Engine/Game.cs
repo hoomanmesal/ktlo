@@ -25,6 +25,7 @@ public sealed class Game
     {
         if (config.Seats.Count == 0) throw new ArgumentException("A game needs at least one seat.", nameof(config));
         if (config.Tuning.HourShapePercent.Count == 0) throw new ArgumentException("The traffic shape needs at least one hour.", nameof(config));
+        if (config.Tuning.TicksPerGameMinute < 1 || config.Tuning.ShiftGameMinutes < 1) throw new ArgumentException("The shift needs at least one game minute and one tick per game minute.", nameof(config));
         int shiftTicks = config.Tuning.ShiftGameMinutes * config.Tuning.TicksPerGameMinute;
         foreach (var f in config.Scenario.Faults)
         {

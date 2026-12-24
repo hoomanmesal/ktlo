@@ -39,6 +39,12 @@ public class GameCoreTests
         Assert.Throws<ArgumentException>(() => Solo(TestTuning.Fixed with { HourShapePercent = [] }));
     }
 
+    [Fact] public void A_shift_without_time_is_refused_at_start()
+    {
+        Assert.Throws<ArgumentException>(() => Solo(TestTuning.Fixed with { TicksPerGameMinute = 0 }));
+        Assert.Throws<ArgumentException>(() => Solo(TestTuning.Fixed with { ShiftGameMinutes = 0 }));
+    }
+
     [Fact] public void Error_rate_counts_failures_against_requests_handled()
     {   // hour 0 builds a backlog; in hour 1 only 10 arrive but 250 are handled and 42 of them find no connection
         var g = Solo(TestTuning.Fixed with { TicksPerGameMinute = 1, HourShapePercent = [300, 10, 10, 10, 10, 10], ApiInstancesStart = 5, BudgetPermille = 1000 });
