@@ -50,6 +50,9 @@ internal sealed class World
     // Alerts active now, in the order they were raised.
     public readonly List<ActiveAlert> Alerts = [];
 
+    public int IncidentCount;
+    public OpenIncident? Incident;
+
     // Commands submitted since the last tick, in submission order.
     public readonly List<(int Seat, string Text)> Pending = [];
 

@@ -34,3 +34,12 @@ public sealed record AlertCleared(AlertKind Kind) : GameEvent;
 
 /// <summary>The database stopped or resumed accepting writes.</summary>
 public sealed record DbReadOnlyChanged(bool ReadOnly) : GameEvent;
+
+/// <summary>The budget started burning. Numbers start at 1 in each shift.</summary>
+public sealed record IncidentOpened(int Number) : GameEvent;
+
+/// <summary>
+/// The budget has not burned for <see cref="Tuning.IncidentQuietTicks"/> ticks in a row.
+/// <see cref="DurationTicks"/> runs from opening to the last bad tick, inclusive.
+/// </summary>
+public sealed record IncidentClosed(int Number, int DurationTicks, long BadRequests) : GameEvent;

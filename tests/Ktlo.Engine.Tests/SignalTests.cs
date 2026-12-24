@@ -129,4 +129,40 @@ public class SignalTests
         Assert.Equal(ev.OfType<ActionCompleted>().Single().Id, off.CauseId);
         Assert.All(new[] { on, off }, e => { Assert.Equal(Visibility.DistrictOnly, e.Visibility); Assert.Equal(District.Data, e.District); });
     }
+
+    [Fact] public void A_self_inflicted_outage_is_an_incident_with_no_fault()
+    {
+        var g = Solo(); g.Submit(0, "scale api 5"); var ev = Run(g, 25); Assert.Single(ev.OfType<IncidentOpened>());
+        g.Submit(0, "scale api 4"); ev = Run(g, 80); var closed = ev.OfType<IncidentClosed>().Single();
+        Assert.True(closed.BadRequests > 0); Assert.InRange(closed.DurationTicks, 20, 30);
+    }
+
+    [Fact] public void A_healthy_shift_raises_nothing()
+    {
+        var g = Solo(); var ev = Run(g, 7200); Assert.Empty(ev.OfType<AlertRaised>()); Assert.Empty(ev.OfType<IncidentOpened>());
+    }
+
+    [Fact] public void An_incident_points_at_what_started_it_and_what_ended_it()
+    {   // 17 of 100 requests fail on each tick from 21 to 45
+        var g = Solo(); g.Submit(0, "scale api 5"); var ev = Run(g, 25); g.Submit(0, "scale api 4"); ev.AddRange(Run(g, 80));
+        var done = ev.OfType<ActionCompleted>().ToList(); var opened = ev.OfType<IncidentOpened>().Single(); var closed = ev.OfType<IncidentClosed>().Single();
+        Assert.Equal(1, opened.Number); Assert.Equal(21, opened.Tick); Assert.Equal(done[0].Id, opened.CauseId);
+        Assert.Equal(1, closed.Number); Assert.Equal(85, closed.Tick); Assert.Equal(done[1].Id, closed.CauseId);
+        Assert.Equal(25, closed.DurationTicks); Assert.Equal(425L, closed.BadRequests);
+        Assert.All(new GameEvent[] { opened, closed }, e => { Assert.Equal(Visibility.Everyone, e.Visibility); Assert.Equal(District.Overview, e.District); });
+    }
+
+    [Fact] public void A_later_outage_is_a_new_incident()
+    {
+        var g = Solo(); g.Submit(0, "scale api 5"); var ev = Run(g, 25); g.Submit(0, "scale api 4"); ev.AddRange(Run(g, 80));
+        g.Submit(0, "scale api 5"); ev.AddRange(Run(g, 25));
+        Assert.Equal([1, 2], ev.OfType<IncidentOpened>().Select(i => i.Number));
+    }
+
+    [Fact] public void A_short_quiet_spell_keeps_the_incident_open()
+    {
+        var g = Solo(TestTuning.Fixed with { ScaleTicks = 5 }); g.Submit(0, "scale api 5"); var ev = Run(g, 10);
+        g.Submit(0, "scale api 4"); ev.AddRange(Run(g, 5)); g.Submit(0, "scale api 5"); ev.AddRange(Run(g, 25));
+        Assert.Single(ev.OfType<IncidentOpened>()); Assert.Empty(ev.OfType<IncidentClosed>());
+    }
 }
