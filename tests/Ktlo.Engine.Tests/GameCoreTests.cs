@@ -53,4 +53,13 @@ public class GameCoreTests
 
     [Fact] public void Tuning_hash_changes_when_a_number_changes() =>
         Assert.NotEqual(TestTuning.Fixed.Hash(), (TestTuning.Fixed with { BaseLatencyMs = 81 }).Hash());
+
+    [Fact] public void Tuning_hash_covers_every_command_number()
+    {
+        var t = TestTuning.Fixed; ulong hash = t.Hash();
+        Assert.NotEqual(hash, (t with { RestartTicks = 11 }).Hash());
+        Assert.NotEqual(hash, (t with { ScaleTicks = 21 }).Hash());
+        Assert.NotEqual(hash, (t with { LogRotateTicks = 11 }).Hash());
+        Assert.NotEqual(hash, (t with { LogRotateFreesPercent = 81 }).Hash());
+    }
 }

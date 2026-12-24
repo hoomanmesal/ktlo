@@ -28,6 +28,11 @@ public sealed record Tuning
     public int LogMilliUnitsPerRequest { get; init; } = 14;
     /// <summary>The database leaves read-only once the disk is back at or below this percent.</summary>
     public int DiskReadOnlyClearPercent { get; init; } = 95;
+    public int RestartTicks { get; init; } = 10;
+    public int ScaleTicks { get; init; } = 20;
+    public int LogRotateTicks { get; init; } = 10;
+    /// <summary>Share of the log volume that one log rotation removes.</summary>
+    public int LogRotateFreesPercent { get; init; } = 80;
     public IReadOnlyList<FaultDefinition> Faults { get; init; } =
     [
         new("traffic-spike", District.Network, Modifier.TrafficPercent, 250, 600, null),
@@ -67,6 +72,10 @@ public sealed record Tuning
         h.Add(DiskBaseUnits);
         h.Add(LogMilliUnitsPerRequest);
         h.Add(DiskReadOnlyClearPercent);
+        h.Add(RestartTicks);
+        h.Add(ScaleTicks);
+        h.Add(LogRotateTicks);
+        h.Add(LogRotateFreesPercent);
         h.Add(Faults.Count);
         foreach (var f in Faults)
         {
