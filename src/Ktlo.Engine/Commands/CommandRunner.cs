@@ -24,18 +24,18 @@ internal static class CommandRunner
     }
 
     /// <summary>Applies the inputs submitted since the last tick, in seat order, then in the order submitted.</summary>
-    public static void ApplyPending(World w, Tuning t, int seatCount, List<GameEvent> events)
+    public static void ApplyPending(World w, Tuning t, IReadOnlyList<Role> seats, List<GameEvent> events)
     {
-        for (int seat = 0; seat < seatCount; seat++)
+        for (int seat = 0; seat < seats.Count; seat++)
             foreach (var p in w.Pending)
-                if (p.Seat == seat) Apply(w, t, seat, p.Text, events);
+                if (p.Seat == seat) Apply(w, t, seat, seats[seat], p.Text, events);
         w.Pending.Clear();
     }
 
-    private static void Apply(World w, Tuning t, int seat, string text, List<GameEvent> events)
+    private static void Apply(World w, Tuning t, int seat, Role role, string text, List<GameEvent> events)
     {
         var (intent, hint) = CommandParser.Parse(text);
-        var (accepted, output) = intent is null ? (false, [hint!]) : intent.ReadsOnly ? (true, Output.For(intent, w, t)) : Act(w, t, seat, intent);
+        var (accepted, output) = intent is null ? (false, [hint!]) : intent.ReadsOnly ? Read(w, t, role, intent) : Act(w, t, seat, intent);
         long id = w.NextEventId++;
         events.Add(new CommandResult(text, accepted, output)
         {
@@ -52,6 +52,22 @@ internal static class CommandRunner
             FaultStep.EndByCommand(w, IntentKind.SetLogLevel, Modifier.LogGrowthPercent, id, events);
         if (endsBlocker)
             FaultStep.EndByCommand(w, IntentKind.DbTerminate, Modifier.DbBlockedConnsPer100Ticks, id, events);
+    }
+
+    /// <summary>Answers a read-only command, or names the role to ask when this one cannot see the district.</summary>
+    private static (bool Accepted, IReadOnlyList<string> Output) Read(World w, Tuning t, Role role, Intent intent)
+    {
+        if (Fog.Sees(role, intent.District)) return (true, Output.For(intent, w, t));
+        var (command, thing) = intent.Kind switch
+        {
+            IntentKind.DiskFree => ("df", "disk"),
+            IntentKind.DiskUsage => ("du", "disk"),
+            IntentKind.DbActivity => ("select", "database"),
+            IntentKind.Top => ("top", "api"),
+            IntentKind.TailLog => ("tail", "api"),
+            _ => throw new ArgumentException($"{intent.Kind} does not read a district.", nameof(intent)),
+        };
+        return (false, [$"{command}: permission denied: {thing} belongs to the {intent.District} role"]);
     }
 
     /// <summary>Makes an event the latest cause for the components its action changes.</summary>
