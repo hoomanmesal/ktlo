@@ -38,6 +38,12 @@ internal static class CommandRunner
         {
             Id = w.NextEventId++, Tick = w.Tick, Visibility = Visibility.SeatOnly, District = intent?.District ?? District.Overview, Seat = seat,
         });
+
+        // After the answer, so the answer comes first in the event list.
+        if (intent is { Kind: IntentKind.SetLogLevel, Level: LogLevel.Info })
+            FaultStep.EndByCommand(w, IntentKind.SetLogLevel, Modifier.LogGrowthPercent, events);
+        if (intent is { Kind: IntentKind.DbTerminate } && intent.Number == w.DbBlockerPid)
+            FaultStep.EndByCommand(w, IntentKind.DbTerminate, Modifier.DbBlockedConnsPer100Ticks, events);
     }
 
     private static (bool Accepted, IReadOnlyList<string> Output) Act(World w, Tuning t, int seat, Intent intent)
@@ -59,10 +65,22 @@ internal static class CommandRunner
             case IntentKind.LogRotate:
                 return TryStart(w, seat, intent, t.LogRotateTicks) ? (true, ["rotating logs..."]) : InProgress("logrotate");
 
+            case IntentKind.SetLogLevel:
+                w.ApiLogLevel = intent.Level!.Value;
+                return (true, [$"api log level set to {(w.ApiLogLevel == LogLevel.Debug ? "debug" : "info")}"]);
+
+            case IntentKind.DbTerminate:
+                return (true, number == w.DbBlockerPid
+                    ? TerminateTable("t")
+                    : [$"WARNING:  PID {number} is not a PostgreSQL server process", .. TerminateTable("f")]);
+
             default:
-                return (true, []);
+                throw new ArgumentException($"{intent.Kind} is not an action.", nameof(intent));
         }
     }
+
+    private static string[] TerminateTable(string result) =>
+        [" pg_terminate_backend ", "----------------------", $" {result}", "(1 row)"];
 
     /// <summary>Starts a timed action, unless one of the same kind is still running.</summary>
     private static bool TryStart(World w, int seat, Intent intent, int ticks)

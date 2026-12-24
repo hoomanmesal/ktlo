@@ -51,6 +51,27 @@ public class CommandTests
         Assert.False(r.Accepted); Assert.Equal("scale: api needs between 1 and 8 instances", r.Output[0]);
     }
 
+    [Fact] public void Terminating_the_blocker_ends_the_slow_database()
+    {
+        var g = With(new ScheduledFault("slow-database", 1)); Run(g, 80);
+        g.Submit(0, "select * from pg_stat_activity;"); var rows = Result(g.Step(), 0).Output;
+        var pid = Regex.Match(string.Join('\n', rows), @"^\s*(\d+) \| idle in transaction", RegexOptions.Multiline).Groups[1].Value;
+        g.Submit(0, $"select pg_terminate_backend({pid});"); var ev = g.Step();
+        Assert.Single(ev.OfType<FaultEnded>()); Assert.Equal(" t", Result(ev, 0).Output[2]); Assert.Equal(36, g.View(0).Db!.ConnsInUse);
+    }
+
+    [Fact] public void Terminating_an_unknown_pid_returns_f()
+    {
+        var g = Solo(); g.Submit(0, "select pg_terminate_backend(1);"); var o = Result(g.Step(), 0).Output;
+        Assert.Equal("WARNING:  PID 1 is not a PostgreSQL server process", o[0]); Assert.Contains(" f", o);
+    }
+
+    [Fact] public void Setting_the_log_level_to_info_ends_disk_filling()
+    {
+        var g = With(new ScheduledFault("disk-filling", 1)); Run(g, 5); g.Submit(0, "loglevel api info");
+        Assert.Single(g.Step().OfType<FaultEnded>()); Assert.Equal(LogLevel.Info, g.View(0).Api!.LogLevel);
+    }
+
     // own tests
 
     [Fact] public void Every_input_gets_one_result_in_seat_then_submission_order()
@@ -134,5 +155,48 @@ public class CommandTests
     {
         var g = Solo(TestTuning.Fixed with { DiskStartUsedUnits = 40000 }); g.Submit(0, "logrotate"); Run(g, 12);
         Assert.Equal(40, g.View(0).Disk!.UsedPercent);
+    }
+
+    static Tuning Plus(FaultDefinition f) => TestTuning.Fixed with { Faults = [.. TestTuning.Fixed.Faults, f] };
+
+    [Fact] public void Setting_the_log_level_to_debug_ends_no_fault()
+    {
+        var g = Solo(); g.Submit(0, "loglevel api debug"); var ev = g.Step();
+        Assert.True(Result(ev, 0).Accepted); Assert.Equal(["api log level set to debug"], Result(ev, 0).Output);
+        Assert.Equal(LogLevel.Debug, g.View(0).Api!.LogLevel); Assert.Single(ev);
+
+        g = With(new ScheduledFault("disk-filling", 1)); g.Step(); g.Submit(0, "loglevel api debug");
+        Assert.Empty(g.Step().OfType<FaultEnded>());
+    }
+
+    [Fact] public void Info_leaves_a_log_fault_that_only_time_ends()
+    {
+        var g = With(Plus(new("chatty", District.App, Modifier.LogGrowthPercent, 500, 50, null)), new ScheduledFault("chatty", 1));
+        Run(g, 5); g.Submit(0, "loglevel api info"); var ev = g.Step();
+        Assert.Empty(ev.OfType<FaultEnded>()); Assert.Equal(LogLevel.Info, g.View(0).Api!.LogLevel);
+    }
+
+    [Fact] public void Terminating_the_blocker_keeps_what_another_blocker_holds()
+    {   // 10 held by tick 20; the timed lock goes on holding them, so 36 + 10 stay in use
+        var g = With(Plus(new("lock", District.Data, Modifier.DbBlockedConnsPer100Ticks, 25, 200, null)), new ScheduledFault("slow-database", 1), new ScheduledFault("lock", 1));
+        Run(g, 20); g.Submit(0, "select * from pg_stat_activity;");
+        var pid = Result(g.Step(), 0).Output[2].Split('|')[0].Trim();
+        g.Submit(0, $"select pg_terminate_backend({pid});"); var ev = g.Step();
+        Assert.Equal("slow-database", Assert.Single(ev.OfType<FaultEnded>()).FaultId);
+        Assert.Contains(" t", Result(ev, 0).Output); Assert.Equal(46, g.View(0).Db!.ConnsInUse);
+    }
+
+    [Fact] public void Terminate_prints_the_psql_table()
+    {
+        string[] f = [" pg_terminate_backend ", "----------------------", " f", "(1 row)"];
+        var g = Solo(); g.Submit(0, "select pg_terminate_backend(7);"); var r = Result(g.Step(), 0);
+        Assert.True(r.Accepted); Assert.Equal(["WARNING:  PID 7 is not a PostgreSQL server process", .. f], r.Output);
+    }
+
+    [Fact] public void A_command_that_ends_a_fault_answers_first_and_has_no_completion()
+    {
+        var g = With(new ScheduledFault("disk-filling", 1)); g.Step(); g.Submit(0, "loglevel api info");
+        var ev = g.Step(); Assert.Equal([typeof(CommandResult), typeof(FaultEnded)], ev.Select(e => e.GetType()));
+        Assert.True(ev[0].Id < ev[1].Id);
     }
 }

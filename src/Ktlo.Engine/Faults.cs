@@ -63,16 +63,7 @@ internal static class FaultStep
         for (int i = w.ActiveFaults.Count - 1; i >= 0; i--)
         {
             var (def, start) = w.ActiveFaults[i];
-            if (def.DurationTicks is int d && w.Tick == start + d)
-            {
-                w.ActiveFaults.RemoveAt(i);
-                if (!AnyActive(w, def.Modifier))
-                {
-                    if (def.Modifier == Modifier.DbBlockedConnsPer100Ticks) { w.HeldConns = 0; w.BlockedCounter = 0; w.DbBlockerPid = null; }
-                    if (def.Modifier == Modifier.LogGrowthPercent) w.ApiLogLevel = LogLevel.Info;
-                }
-                events.Add(new FaultEnded(def.Id) { Id = w.NextEventId++, Tick = w.Tick, Visibility = Visibility.Truth, District = def.District });
-            }
+            if (def.DurationTicks is int d && w.Tick == start + d) End(w, i, events);
         }
 
         foreach (var s in scenario.Faults)
@@ -101,6 +92,29 @@ internal static class FaultStep
         }
         w.TrafficPercent = traffic ?? 100;
         w.LogGrowthPercent = logGrowth ?? 100;
+    }
+
+    /// <summary>Ends every active fault that sets <paramref name="modifier"/> and is ended by <paramref name="command"/>.</summary>
+    public static void EndByCommand(World w, IntentKind command, Modifier modifier, List<GameEvent> events)
+    {
+        for (int i = w.ActiveFaults.Count - 1; i >= 0; i--)
+        {
+            var def = w.ActiveFaults[i].Def;
+            if (def.EndedBy == command && def.Modifier == modifier) End(w, i, events);
+        }
+    }
+
+    /// <summary>Removes one active fault, and undoes its side effects unless another active fault has the same modifier.</summary>
+    private static void End(World w, int index, List<GameEvent> events)
+    {
+        var def = w.ActiveFaults[index].Def;
+        w.ActiveFaults.RemoveAt(index);
+        if (!AnyActive(w, def.Modifier))
+        {
+            if (def.Modifier == Modifier.DbBlockedConnsPer100Ticks) { w.HeldConns = 0; w.BlockedCounter = 0; w.DbBlockerPid = null; }
+            if (def.Modifier == Modifier.LogGrowthPercent) w.ApiLogLevel = LogLevel.Info;
+        }
+        events.Add(new FaultEnded(def.Id) { Id = w.NextEventId++, Tick = w.Tick, Visibility = Visibility.Truth, District = def.District });
     }
 
     private static bool AnyActive(World w, Modifier m)
