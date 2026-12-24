@@ -6,11 +6,14 @@ public sealed record GameConfig(ulong Seed, IReadOnlyList<Role> Seats, Tuning Tu
 public sealed class Game
 {
     private readonly Tuning _t;
-    private readonly World _w = new();
+    private readonly Scenario _scenario;
+    private readonly World _w;
 
     private Game(GameConfig config)
     {
         _t = config.Tuning;
+        _scenario = config.Scenario;
+        _w = new World { Rng = new Rng(config.Seed) };
         _w.ApiInstancesUp = _t.ApiInstancesStart;
         _w.ApiInstancesTotal = _t.ApiInstancesStart;
         _w.ApiLatencyMs = _t.BaseLatencyMs;
@@ -21,6 +24,7 @@ public sealed class Game
     public static Game Start(GameConfig config)
     {
         if (config.Seats.Count == 0) throw new ArgumentException("A game needs at least one seat.", nameof(config));
+        foreach (var f in config.Scenario.Faults) config.Tuning.Fault(f.FaultId);
         return new Game(config);
     }
 
@@ -37,6 +41,7 @@ public sealed class Game
         var events = new List<GameEvent>();
         _w.Tick++;
 
+        FaultStep.Run(_w, _t, _scenario, events);
         Flow.ApiStep(_w, _t);
 
         if (_w.BudgetLeft <= 0) EndShift(GameStatus.Lost, events);
