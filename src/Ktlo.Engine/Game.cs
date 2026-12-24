@@ -8,11 +8,13 @@ public sealed class Game
     private readonly Tuning _t;
     private readonly Scenario _scenario;
     private readonly World _w;
+    private readonly int _seatCount;
 
     private Game(GameConfig config)
     {
         _t = config.Tuning;
         _scenario = config.Scenario;
+        _seatCount = config.Seats.Count;
         _w = new World { Rng = new Rng(config.Seed) };
         _w.ApiInstancesUp = _t.ApiInstancesStart;
         _w.ApiInstancesTotal = _t.ApiInstancesStart;
@@ -39,8 +41,17 @@ public sealed class Game
     public int Tick => _w.Tick;
     public GameStatus Status => _w.Status;
 
-    /// <summary>Stores a command; it is applied at the start of the next <see cref="Step"/>.</summary>
-    public void Submit(int seat, string commandText) => _w.Pending.Add((seat, commandText));
+    /// <summary>
+    /// Stores a command; it is applied at the start of the next <see cref="Step"/>. Does nothing once the shift has ended.
+    /// Throws <see cref="ArgumentOutOfRangeException"/> for a seat that does not exist.
+    /// </summary>
+    public void Submit(int seat, string commandText)
+    {
+        if (seat < 0 || seat >= _seatCount) throw new ArgumentOutOfRangeException(nameof(seat), seat, "There is no such seat.");
+        if (_w.Status != GameStatus.Running) return;
+        const int max = CommandParser.MaxLength + 1; // enough for the parser to see it is too long
+        _w.Pending.Add((seat, commandText.Length > max ? commandText[..max] : commandText));
+    }
 
     /// <summary>Advances one tick and returns every event, Truth included. Does nothing once the shift has ended.</summary>
     public IReadOnlyList<GameEvent> Step()
@@ -49,6 +60,8 @@ public sealed class Game
         var events = new List<GameEvent>();
         _w.Tick++;
 
+        CommandRunner.CompleteDue(_w, _t, events);
+        CommandRunner.ApplyPending(_w, _t, _seatCount, events);
         FaultStep.Run(_w, _t, _scenario, events);
         Flow.ApiStep(_w, _t);
 
@@ -59,17 +72,18 @@ public sealed class Game
 
     public SeatView View(int seat)
     {
-        int uptime = _w.Total == 0 ? 10000 : (int)((_w.Total - _w.TotalBad) * 10000 / _w.Total);
         int errorPermille = _w.ApiHandled == 0 ? 0 : _w.ApiFailed * 1000 / _w.ApiHandled;
         var api = new ApiView(_w.ApiInstancesUp, _w.ApiInstancesTotal, _w.ApiQueue, _w.ApiLatencyMs, errorPermille, _w.ApiLogLevel);
         var db = new DbView(_t.DbPoolSize, _w.DbConnsInUse, _w.DbReadOnly);
         var disk = new DiskView(Flow.DiskUsedPercent(_w, _t));
-        return new SeatView(_w.Tick, Clock(), _w.Status, uptime, _w.BudgetLeft, [], api, db, disk, new TrafficView(_w.Arrivals));
+        return new SeatView(_w.Tick, Clock(_w, _t), _w.Status, UptimePermyriad(_w), _w.BudgetLeft, [], api, db, disk, new TrafficView(_w.Arrivals));
     }
 
-    private string Clock()
+    internal static int UptimePermyriad(World w) => w.Total == 0 ? 10000 : (int)((w.Total - w.TotalBad) * 10000 / w.Total);
+
+    internal static string Clock(World w, Tuning t)
     {
-        int gameMinute = _w.Tick / _t.TicksPerGameMinute;
+        int gameMinute = w.Tick / t.TicksPerGameMinute;
         return $"{gameMinute / 60:D2}:{gameMinute % 60:D2}";
     }
 

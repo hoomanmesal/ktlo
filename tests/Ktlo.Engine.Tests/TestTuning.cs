@@ -25,6 +25,10 @@ static class TestTuning
         DiskBaseUnits = 50000,
         LogMilliUnitsPerRequest = 14,
         DiskReadOnlyClearPercent = 95,
+        RestartTicks = 10,
+        ScaleTicks = 20,
+        LogRotateTicks = 10,
+        LogRotateFreesPercent = 80,
         Faults =
         [
             new("traffic-spike", District.Network, Modifier.TrafficPercent, 250, 600, null),

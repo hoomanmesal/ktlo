@@ -19,3 +19,9 @@ public sealed record FaultStarted(string FaultId) : GameEvent;
 
 /// <summary>A fault stopped being active. Truth only.</summary>
 public sealed record FaultEnded(string FaultId) : GameEvent;
+
+/// <summary>The one answer to one submitted command. Only the seat that typed it sees it.</summary>
+public sealed record CommandResult(string Input, bool Accepted, IReadOnlyList<string> Output) : GameEvent;
+
+/// <summary>An action that takes time has finished. <see cref="GameEvent.Seat"/> is who ran it.</summary>
+public sealed record ActionCompleted(IntentKind Kind, string Summary) : GameEvent;
