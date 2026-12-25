@@ -9,16 +9,22 @@ A browser game where you are on call for a company whose servers are falling apa
 - **Academy:** short lessons that each teach one real incident-response concept.
 - **Night Shift:** survive 00:00 → 06:00 with uptime left, solo or in 2–4 player co-op.
 
-**Status:** early build. The engine can be played as lines of text in a terminal; there is no browser game yet.
+**Status:** early build. The engine is playable from the console; there is no browser game yet.
+
+## Run it
 
 With the .NET 10 SDK installed:
 
 ```
 dotnet run --project src/Ktlo.Sim -- play [--seed N] [--speed X] [--out FILE]
 dotnet run --project src/Ktlo.Sim -- replay FILE
+dotnet run --project src/Ktlo.Sim -- bots [--seeds N] [--bot idle|ideal]
+dotnet test
 ```
 
-`play` runs one shift and saves it to `shift-<seed>.jsonl` unless `--out` names another file; an existing file is replaced. Type `help` for the commands, and press Ctrl-C to stop early. `replay` plays a saved shift again and checks that everything in it happens again.
+`play` runs one shift and saves it to `shift-<seed>.jsonl` unless `--out` names another file; an existing file is replaced. Type `help` for the commands, and press Ctrl-C to stop early. `replay` plays a saved shift again and checks that everything in it happens again. `bots` lets a bot play seeds 1 to N and reports its wins; [the tuning notes](docs/tuning.md) show how that set the difficulty.
+
+## Read more
 
 - [Design](docs/design.md)
 - [Plans](docs/plans/)

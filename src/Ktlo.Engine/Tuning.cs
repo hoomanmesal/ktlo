@@ -9,11 +9,11 @@ public sealed record Tuning
     public int ShiftGameMinutes { get; init; } = 360;
     public int BaseTrafficPerTick { get; init; } = 100;
     /// <summary>Traffic per game hour, in percent of <see cref="BaseTrafficPerTick"/>. One entry per hour; the last one also covers any later hours.</summary>
-    public IReadOnlyList<int> HourShapePercent { get; init; } = [100, 80, 60, 60, 80, 120];
+    public IReadOnlyList<int> HourShapePercent { get; init; } = [100, 100, 60, 60, 80, 120];
     public int ApiInstancesStart { get; init; } = 3;
     public int ApiCapacityPerInstance { get; init; } = 50;
     public int MaxApiInstances { get; init; } = 8;
-    public int ApiTimeoutTicks { get; init; } = 30;
+    public int ApiTimeoutTicks { get; init; } = 9;
     public int BaseLatencyMs { get; init; } = 80;
     public int SlowThresholdMs { get; init; } = 1000;
     public int BudgetPermille { get; init; } = 5;
@@ -42,7 +42,7 @@ public sealed record Tuning
     public int IncidentQuietTicks { get; init; } = 40;
     public IReadOnlyList<FaultDefinition> Faults { get; init; } =
     [
-        new("traffic-spike", District.Network, Modifier.TrafficPercent, 250, 600, null),
+        new("traffic-spike", District.Network, Modifier.TrafficPercent, 165, 600, null),
         new("disk-filling", District.App, Modifier.LogGrowthPercent, 2000, null, IntentKind.SetLogLevel),
         new("slow-database", District.Data, Modifier.DbBlockedConnsPer100Ticks, 25, null, IntentKind.DbTerminate),
     ];

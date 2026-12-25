@@ -65,6 +65,14 @@ public sealed class SimProgramTests : IDisposable
         Assert.Equal("truncated", Replay.Verify(file, Tuning.Default).Reason);
     }
 
+    [Fact] public void Bots_prints_a_summary_and_one_line_per_lost_seed_and_writes_no_file()
+    {
+        var (exit, output, _) = Finish(Start("bots", "--seeds", "2", "--bot", "idle"));
+        Assert.Equal(0, exit);
+        Assert.Matches(@"\Abot idle: 2 games, 0 wins, average uptime \d+\.\d\d%\r?\nlost: seed 1, uptime \d+\.\d\d%\r?\nlost: seed 2, uptime \d+\.\d\d%\r?\n\z", output);
+        Assert.Empty(Directory.GetFileSystemEntries(_dir));
+    }
+
     private Process Start(params string[] args) => Process.Start(new ProcessStartInfo("dotnet", [Path.Combine(AppContext.BaseDirectory, "Ktlo.Sim.dll"), .. args])
     {
         WorkingDirectory = _dir, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
