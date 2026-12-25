@@ -58,4 +58,93 @@ internal sealed class World
 
     // Accepted actions that have not finished yet, in the order they were started.
     public readonly List<RunningAction> RunningActions = [];
+
+    /// <summary>
+    /// Every field above, in a fixed order. <see cref="Pending"/> is left out: it is input still to be applied, and always empty after a step.
+    /// </summary>
+    public ulong Hash()
+    {
+        var h = new StateHasher();
+        h.Add(Tick);
+        h.Add((int)Status);
+        h.Add(BudgetLeft);
+        h.Add(Total);
+        h.Add(TotalBad);
+
+        h.Add(Arrivals);
+        h.Add(ApiInstancesUp);
+        h.Add(ApiInstancesTotal);
+        h.Add(ApiQueue);
+        h.Add(ApiLatencyMs);
+        h.Add(ApiHandled);
+        h.Add(ApiFailed);
+        h.Add(ApiAdmitted);
+        h.Add(ApiConnFailed);
+        h.Add(ApiWriteFailed);
+        h.Add(ApiTimedOut);
+        h.Add(TickBad);
+        h.Add(ApiDropped);
+        h.Add(DbConnsInUse);
+        h.Add(DbReadOnly);
+        h.Add(ReadOnlyReported);
+        h.Add(DiskMilli);
+        h.Add((int)ApiLogLevel);
+
+        h.Add(ActiveFaults.Count);
+        foreach (var (def, startTick) in ActiveFaults)
+        {
+            h.Add(def.Id);
+            h.Add(startTick);
+        }
+        h.Add(TrafficPercent);
+        h.Add(LogGrowthPercent);
+        h.Add(BlockedCounter);
+        h.Add(HeldConns);
+        AddOptional(ref h, DbBlockerPid);
+
+        h.Add(RunningActions.Count);
+        foreach (var a in RunningActions)
+        {
+            h.Add((int)a.Kind);
+            h.Add(a.Seat);
+            h.Add((int)a.District);
+            h.Add(a.DoneTick);
+            h.Add(a.Number);
+        }
+
+        h.Add(Alerts.Count);
+        foreach (var a in Alerts)
+        {
+            h.Add((int)a.Kind);
+            h.Add(a.RaisedId);
+            h.Add(a.Value);
+            h.Add(a.SinceTick);
+            h.Add(a.QuietTicks);
+            h.Add((int)a.Source);
+            AddOptional(ref h, a.EndedById);
+        }
+
+        h.Add(IncidentCount);
+        h.Add(Incident is not null);
+        if (Incident is { } open)
+        {
+            h.Add(open.OpenedTick);
+            h.Add(open.LastBadTick);
+            h.Add(open.BadRequests);
+            h.Add((int)open.Source);
+            AddOptional(ref h, open.EndedById);
+        }
+
+        foreach (var m in Markers) AddOptional(ref h, m);
+        foreach (var tick in MarkerTicks) h.Add(tick);
+        h.Add(NextEventId);
+        h.Add(Rng.State);
+        return h.Value;
+    }
+
+    private static void AddOptional(ref StateHasher h, long? v)
+    {
+        h.Add(v.HasValue);
+        h.Add(v ?? 0);
+    }
 }
