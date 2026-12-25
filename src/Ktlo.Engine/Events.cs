@@ -1,14 +1,27 @@
+using System.Text.Json.Serialization;
+
 namespace Ktlo.Engine;
 
-/// <summary>Everything that happens in a shift. Ids start at 1 and rise by 1.</summary>
+/// <summary>Everything that happens in a shift. Ids start at 1 and rise by 1. The attributes shape its line in a replay file.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(ShiftEnded), nameof(ShiftEnded))]
+[JsonDerivedType(typeof(FaultStarted), nameof(FaultStarted))]
+[JsonDerivedType(typeof(FaultEnded), nameof(FaultEnded))]
+[JsonDerivedType(typeof(CommandResult), nameof(CommandResult))]
+[JsonDerivedType(typeof(ActionCompleted), nameof(ActionCompleted))]
+[JsonDerivedType(typeof(AlertRaised), nameof(AlertRaised))]
+[JsonDerivedType(typeof(AlertCleared), nameof(AlertCleared))]
+[JsonDerivedType(typeof(DbReadOnlyChanged), nameof(DbReadOnlyChanged))]
+[JsonDerivedType(typeof(IncidentOpened), nameof(IncidentOpened))]
+[JsonDerivedType(typeof(IncidentClosed), nameof(IncidentClosed))]
 public abstract record GameEvent
 {
-    public long Id { get; init; }
-    public int Tick { get; init; }
-    public long? CauseId { get; init; }
-    public Visibility Visibility { get; init; }
-    public District District { get; init; }
-    public int? Seat { get; init; }
+    [JsonPropertyOrder(-5)] public long Id { get; init; }
+    [JsonIgnore] public int Tick { get; init; } // the line's own "t"
+    [JsonPropertyOrder(-4), JsonPropertyName("cause")] public long? CauseId { get; init; }
+    [JsonPropertyOrder(-2)] public Visibility Visibility { get; init; }
+    [JsonPropertyOrder(-1)] public District District { get; init; }
+    [JsonPropertyOrder(-3)] public int? Seat { get; init; }
 }
 
 /// <summary>The shift is over, won at 06:00 or lost when the budget ran out.</summary>

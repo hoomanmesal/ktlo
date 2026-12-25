@@ -1,8 +1,12 @@
 using System.Reflection;
 using Ktlo.Engine;
+using static TestGames;
 
 public class DeterminismTests
 {
+    [Fact] public void The_same_seed_and_commands_give_the_same_log_twice() => Assert.Equal(Record(42, Script), Record(42, Script));
+    [Fact] public void A_different_seed_gives_a_different_log() => Assert.NotEqual(Record(42, Script), Record(43, Script));
+
     [Fact] public void Generated_shifts_hash_the_same_twice()
     {
         for (ulong seed = 1; seed <= 5; seed++)
