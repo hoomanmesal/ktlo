@@ -97,6 +97,9 @@ public sealed class Game
         return [.. events.Where(e => Fog.Shows(e, seat, role))];
     }
 
+    /// <summary>A hash of the whole shift state. Two shifts with the same config and commands have the same hash at every tick.</summary>
+    public ulong StateHash() => _w.Hash();
+
     private Role RoleOf(int seat) =>
         seat >= 0 && seat < _seats.Length ? _seats[seat] : throw new ArgumentOutOfRangeException(nameof(seat), seat, "There is no such seat.");
 
