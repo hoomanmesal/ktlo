@@ -16,6 +16,11 @@ try
         using var file = File.OpenText(options.Path!);
         return Check(file);
     }
+    if (options.Command == "bots")
+    {
+        RunBots(options);
+        return 0;
+    }
     using var replay = File.CreateText(options.Path!);
     Play(options, replay);
     return 0;
@@ -32,6 +37,15 @@ static int Check(TextReader file)
     string where = result.MismatchTick is { } tick ? $" at tick {tick}" : "";
     Console.WriteLine(result.Matches ? "replay matches" : $"replay differs{where}: {result.Reason}");
     return result.Matches ? 0 : 1;
+}
+
+static void RunBots(SimArgs options)
+{
+    IBot bot = options.Bot == "idle" ? new IdleBot() : new IdealBot();
+    var report = BotRunner.Run(bot, Enumerable.Range(1, options.Seeds).Select(i => (ulong)i), Tuning.Default);
+    Console.WriteLine($"bot {options.Bot}: {report.Games} games, {report.Wins} wins, average uptime {LinePlayer.Uptime(report.AverageUptimePermyriad)}");
+    foreach (var (seed, status, uptime) in report.Shifts)
+        if (status == GameStatus.Lost) Console.WriteLine($"lost: seed {seed}, uptime {LinePlayer.Uptime(uptime)}");
 }
 
 static void Play(SimArgs options, TextWriter replay)

@@ -82,7 +82,7 @@ public static class BotRunner
             }
             shifts.Add((seed, game.Status, game.View(0).UptimePermyriad));
         }
-        int average = shifts.Count == 0 ? 0 : shifts.Sum(s => s.UptimePermyriad) / shifts.Count;
+        int average = shifts.Count == 0 ? 0 : (int)(shifts.Sum(s => (long)s.UptimePermyriad) / shifts.Count);
         return new BotReport(shifts.Count, shifts.Count(s => s.Status == GameStatus.Won), average, shifts);
     }
 }

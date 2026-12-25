@@ -21,9 +21,9 @@ public sealed class LinePlayer(GameConfig config, TextReader input, TextWriter o
             var view = game.View(0);
             foreach (var e in events) Print(view, e);
             if (game.Status == GameStatus.Running && game.Tick % (60 * config.Tuning.TicksPerGameMinute) == 0)
-                output.WriteLine($"{view.Clock} status: uptime {Uptime(view)}, budget {view.BudgetLeft} requests left, alerts {view.Alerts.Count}");
+                output.WriteLine($"{view.Clock} status: uptime {Uptime(view.UptimePermyriad)}, budget {view.BudgetLeft} requests left, alerts {view.Alerts.Count}");
         }
-        if (game.Status == GameStatus.Running) output.WriteLine($"{game.View(0).Clock} shift stopped, uptime {Uptime(game.View(0))}");
+        if (game.Status == GameStatus.Running) output.WriteLine($"{game.View(0).Clock} shift stopped, uptime {Uptime(game.View(0).UptimePermyriad)}");
         return game.Status;
     }
 
@@ -43,7 +43,7 @@ public sealed class LinePlayer(GameConfig config, TextReader input, TextWriter o
         DbReadOnlyChanged d => d.ReadOnly ? "database is read-only" : "database accepts writes again",
         IncidentOpened i => $"incident {i.Number} opened",
         IncidentClosed i => $"incident {i.Number} closed after {i.DurationTicks / config.Tuning.TicksPerGameMinute} min, {i.BadRequests} bad requests",
-        ShiftEnded s => $"shift {(s.Outcome == GameStatus.Won ? "won" : "lost")}, uptime {Uptime(view)}",
+        ShiftEnded s => $"shift {(s.Outcome == GameStatus.Won ? "won" : "lost")}, uptime {Uptime(view.UptimePermyriad)}",
         _ => e.GetType().Name,
     };
 
@@ -62,5 +62,5 @@ public sealed class LinePlayer(GameConfig config, TextReader input, TextWriter o
         _ => "%",
     };
 
-    private static string Uptime(SeatView view) => $"{view.UptimePermyriad / 100}.{view.UptimePermyriad % 100:D2}%";
+    internal static string Uptime(int permyriad) => $"{permyriad / 100}.{permyriad % 100:D2}%";
 }

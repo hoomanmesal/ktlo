@@ -50,6 +50,25 @@ public class SimTests
     [InlineData("replay", "--seed")]
     public void Other_bad_arguments_are_refused(params string[] args) { Assert.Null(SimArgs.Parse(args, out var e)); Assert.NotEmpty(e); }
 
+    [Fact] public void Bots_options_have_defaults_and_are_read()
+    {
+        var a = SimArgs.Parse(["bots"], out _)!; Assert.Equal(("bots", 50, "ideal"), (a.Command, a.Seeds, a.Bot));
+        var b = SimArgs.Parse(["bots", "--seeds", "10", "--bot", "idle"], out _)!; Assert.Equal((10, "idle"), (b.Seeds, b.Bot));
+    }
+
+    [Theory]
+    [InlineData("--bot", "lazy")]
+    [InlineData("--bot")]
+    [InlineData("--seeds", "0")]
+    [InlineData("--seeds", "x")]
+    [InlineData("--seeds")]
+    [InlineData("--seed", "3")]
+    [InlineData("extra")]
+    public void Bad_bots_options_are_refused_by_name(params string[] options)
+    {
+        Assert.Null(SimArgs.Parse(["bots", .. options], out var e)); Assert.Contains(options[0], e);
+    }
+
     [Fact] public void Play_prints_commands_with_their_output_and_the_result()
     {
         var (_, lines) = Play(TestTuning.Fixed with { ShiftGameMinutes = 30 }, Scenario.None, "status");
