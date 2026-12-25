@@ -7,6 +7,7 @@ public class BotTests
     static readonly ulong[] Seeds = [.. Enumerable.Range(1, 50).Select(i => (ulong)i)];
 
     [Fact] public void The_idle_bot_loses_every_shift() => Assert.Equal(0, BotRunner.Run(new IdleBot(), Seeds, Tuning.Default).Wins);
+    [Fact] public void The_ideal_bot_wins_almost_every_shift() => Assert.True(BotRunner.Run(new IdealBot(), Seeds, Tuning.Default).Wins >= 45);
     [Fact] public void Bot_runs_repeat_exactly()
     {
         var a = BotRunner.Run(new IdealBot(), Seeds, Tuning.Default); var b = BotRunner.Run(new IdealBot(), Seeds, Tuning.Default);
